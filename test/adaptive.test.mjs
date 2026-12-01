@@ -10,8 +10,8 @@ import {
   createAdaptivePolicy,
   REASON_EXPLORATION,
   REASON_PLAN,
-} from '../src/adaptive.js';
-import { normalizeConfig } from '../src/policy.js';
+} from '../src/host/adaptive.js';
+import { normalizeConfig } from '../src/host/policy.js';
 
 /** A normalized config with the adaptive switch on. */
 function config(overrides = {}) {

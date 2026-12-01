@@ -1,4 +1,9 @@
 /**
+ * GENERATED FILE — edit src/client/*.js and run `node scripts/build-client.mjs`.
+ * The modules share one module-loader closure; their order matters.
+ */
+//#region src/client/entry.js
+/**
  * Browser half of `dsh-think-effort`: the visual settings page for one row.
  *
  * The page renders in two places, from one form:
@@ -27,6 +32,10 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react');
     const h = React.createElement;
+//#endregion src/client/entry.js
+
+//#region src/client/constants.js
+    /** Page ids, storage keys and the purpose list this half renders. */
 
     const NS = 'think-effort';
     /** The bundle row this page belongs to; the row id is also the Host settings namespace. */
@@ -36,7 +45,7 @@ window.__ModuleLoader__.load({
     const SECTION_ID = 'think-effort';
     /** Right after the built-in Plugins section (order 15): the plugin's own options. */
     const SECTION_ORDER = 16;
-    /** Host route that serves the opt-in debug journal (see `src/debug.js`). */
+    /** Host route that serves the opt-in debug journal (see `src/host/debug.js`). */
     const DEBUG_PATH = '/think-effort/debug';
     const DEBUG_CLEAR_PATH = '/think-effort/debug/clear';
     /** The overlay's localStorage keys: a reopened page keeps the reader's window. */
@@ -44,6 +53,10 @@ window.__ModuleLoader__.load({
     const DEBUG_POS_KEY = 'dte.debug.pos';
     const EFFORT_ORDER = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
     const KNOWN_PURPOSES = ['session-title', 'compaction', 'auto-review'];
+//#endregion src/client/constants.js
+
+//#region src/client/locale.js
+    /** The zh/en settings dictionaries; every visible label lives here. */
 
     const zh = {
       nav: '自动思考档位',
@@ -292,6 +305,10 @@ window.__ModuleLoader__.load({
       custom: 'Custom',
       otherLevel: 'Other depth',
     };
+//#endregion src/client/locale.js
+
+//#region src/client/form-model.js
+    /** Form field definitions and the pure helpers the page reads drafts with. */
 
     const LEVEL_LABELS = {
       off: 'Off', minimal: 'Minimal', low: 'Low', medium: 'Medium',
@@ -352,6 +369,10 @@ window.__ModuleLoader__.load({
       if (level === 'inherit') return null;
       return LEVEL_LABELS[level] ?? level;
     }
+//#endregion src/client/form-model.js
+
+//#region src/client/styles.js
+    /** Every `dte-*` rule; returned as one string and rendered by the page. */
 
     function styleText() {
       return `
@@ -435,6 +456,10 @@ window.__ModuleLoader__.load({
         }
       `;
     }
+//#endregion src/client/styles.js
+
+//#region src/client/ui.js
+    /** Small presentational controls shared by the page and its debug window. */
 
     function Section({ title, hint, children }) {
       return h('section', { className: 'dte-section' },
@@ -468,6 +493,10 @@ window.__ModuleLoader__.load({
         !known && value !== undefined && value !== '' ? h('option', { value, disabled: true }, String(value)) : null,
         options.map((option) => h('option', { key: option.value, value: option.value, disabled: option.disabled }, option.label)));
     }
+//#endregion src/client/ui.js
+
+//#region src/client/page.js
+    /** The live settings form (row config and Settings section share it). */
 
     function Page({ form, t }) {
       const state = form?.state;
@@ -941,6 +970,10 @@ window.__ModuleLoader__.load({
       const aux = value.auxDowngrade === false ? t('off') : (levelLabel(value.auxLevel) ?? value.auxLevel ?? '—');
       return t('summary', { auto, sub, aux });
     }
+//#endregion src/client/page.js
+
+//#region src/client/debug.js
+    /** The floating effort-switch log: polling, filters and the overlay window. */
 
     // ── floating debug log ───────────────────────────────────────────────────
     // The Host keeps the journal (one record per model request, including
@@ -1341,6 +1374,10 @@ window.__ModuleLoader__.load({
           h('span', null, debugSummary(snapshot.value ?? {}, t)),
           h('span', { style: { marginLeft: 'auto' } }, meta.enabled ? t('debugLive') : t('debugPaused')))));
     }
+//#endregion src/client/debug.js
+
+//#region src/client/section.js
+    /** The Settings panel entry: the same page over the row settings form. */
 
     /**
      * The Settings panel's copy of the page.
@@ -1372,6 +1409,10 @@ window.__ModuleLoader__.load({
         h('path', { d: 'M12 16.5 16 11.5' }),
         h('circle', { cx: 12, cy: 16.5, r: 1.6, fill: 'currentColor', stroke: 'none' }));
     }
+//#endregion src/client/section.js
+
+//#region src/client/apply.js
+    /** Plugin body: locale, form surface, section and overlay registration. */
 
     function apply(ctx) {
       const locale = ctx.get('locale');
@@ -1444,3 +1485,4 @@ window.__ModuleLoader__.load({
     return { inject: ['slots', 'locale', 'configForms'], apply };
   },
 });
+//#endregion src/client/apply.js

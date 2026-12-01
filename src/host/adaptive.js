@@ -21,7 +21,7 @@
  *
  * It never inspects prompt text, tool names for difficulty, or argument sizes.
  * It never overrides an explicit selector choice, a fixed `subagentLevel`, or a
- * cheap-call downgrade; those decisions happen in `src/policy.js` before this
+ * cheap-call downgrade; those decisions happen in `src/host/policy.js` before this
  * policy is consulted. It is off by default and resets every turn.
  *
  * The reference implementation is Reasonix v1.38.1 `internal/agent/governor.go`

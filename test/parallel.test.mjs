@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { buildParallelPolicy } from '../src/parallel.js';
+import { buildParallelPolicy } from '../src/host/parallel.js';
 
 test('the policy is empty while the switch is off', () => {
   assert.equal(buildParallelPolicy({ parallelEnabled: false }), '');

@@ -12,7 +12,7 @@ import {
   DEBUG_PATH,
   createDebugJournal,
   registerDebugRoutes,
-} from '../src/debug.js';
+} from '../src/host/debug.js';
 
 /** A web server stand-in that records exact routes. */
 function fakeWeb() {

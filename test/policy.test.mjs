@@ -17,7 +17,7 @@ import {
   resolveCallEffort,
   shouldDeclare,
   withAutoEffort,
-} from '../src/policy.js';
+} from '../src/host/policy.js';
 
 const CONFIG = normalizeConfig({});
 

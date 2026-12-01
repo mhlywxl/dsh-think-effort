@@ -18,10 +18,12 @@ jobs:
       # test bench needs the install step before it can resolve anything.
       - name: install dependencies
         run: npm ci --no-audit --no-fund
-      - name: syntax
+      - name: client bundle syntax
         run: |
           node --check index.js
-          node --check src/policy.js
+          node --check client.js
+      - name: client.js is current
+        run: node scripts/build-client.mjs --check
       - name: offline tests
         run: node --test "test/*.test.mjs"
       - name: npm package contents

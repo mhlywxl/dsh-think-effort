@@ -64,9 +64,9 @@ DSH Desktop → **插件市场**搜索 `dsh-think-effort` 安装；或 **插件 
 - **设置 → 自动思考档位**（推荐）：侧栏底部「更多」→ 设置，左侧导航里紧跟「内置插件」，带仪表盘图标；
 - **插件 → 自动思考档位 → 行右侧「配置」**：正在浏览插件列表时顺手进入。
 
-![设置面板里的入口](docs/settings-section.png)
+![设置面板里的入口](https://raw.githubusercontent.com/mhlywxl/dsh-think-effort/main/docs/settings-section.png)
 
-![插件行的配置页](docs/settings.png)
+![插件行的配置页](https://raw.githubusercontent.com/mhlywxl/dsh-think-effort/main/docs/settings.png)
 
 - **档位分配**：普通步骤的 Auto 落点、模型默认档、**子代理推理强度**、哪些模型显示 Auto；
 - **廉价调用**：总开关、档位、purpose 清单；
@@ -79,9 +79,9 @@ DSH Desktop → **插件市场**搜索 `dsh-think-effort` 安装；或 **插件 
 
 设置页的「调试 → 在会话界面显示实时档位切换日志」打开后，会话右下角会出现一个可拖动的小窗口：
 
-![设置页里的调试开关](docs/debug-settings.png)
+![设置页里的调试开关](https://raw.githubusercontent.com/mhlywxl/dsh-think-effort/main/docs/debug-settings.png)
 
-![实时档位切换日志](docs/debug-overlay.png)
+![实时档位切换日志](https://raw.githubusercontent.com/mhlywxl/dsh-think-effort/main/docs/debug-overlay.png)
 
 - **每次请求都记一条**：时间、用途（普通步骤 / 会话标题 / 压缩 / 自动复核）、请求档位（`Auto` 或具体档）、实际发送档位，以及模型；
 - **子代理单独标记**：子代理会话由同一个 Host 处理，因此它的决策也在同一个窗口里，带「子」标记；
@@ -103,9 +103,9 @@ DSH Desktop → **插件市场**搜索 `dsh-think-effort` 安装；或 **插件 
 
 设置页「自动难度（实验）」：总开关、探索降档开关/档位/触发方式/阈值/轮次、计划模式开关/档位。默认值 `auto / 1500 / 1 / Low / High`，建议先按默认跑几组任务，观察 HUD 里的「探索」标记再调。
 
-![设置页里的自动难度开关](docs/adaptive-settings.png)
+![设置页里的自动难度开关](https://raw.githubusercontent.com/mhlywxl/dsh-think-effort/main/docs/adaptive-settings.png)
 
-![探索阶段降档的实时日志](docs/adaptive-overlay.png)
+![探索阶段降档的实时日志](https://raw.githubusercontent.com/mhlywxl/dsh-think-effort/main/docs/adaptive-overlay.png)
 
 > 这是从 Reasonix 的实验性 reasoning governor 移植过来的机制（其 v1.39.11 已退役 enforcement，只留 shadow 遥测），所以这里也默认关闭、标注实验：纯思考型任务在探索阶段降档可能降低质量。失败升档、按子代理深度/preset 的多层映射不在本版本范围。
 
@@ -205,6 +205,32 @@ DSH Desktop → **插件市场**搜索 `dsh-think-effort` 安装；或 **插件 
 | `debugOverlay` | `false` | 在会话界面显示实时档位切换日志（只记录，不改请求） |
 | `trace` | `false` | 把决策写到 stderr（排查用） |
 
+## 工程结构
+
+包布局遵循 DSH bundle 约定：Host 入口 `index.js` 与客户端产物 `client.js` 都在包根，源码在 `src/`，构建脚本在 `scripts/`。
+
+| 路径 | 内容 |
+| --- | --- |
+| `index.js` | Host 入口：再导出 `apply`、`Config` 与诊断 helper |
+| `src/host/plugin.js` | 插件主体：能力声明、Auto facade、调试日志与状态工具 |
+| `src/host/policy.js` | 纯策略：声明词表、Auto 解析、廉价调用降档 |
+| `src/host/adaptive.js` | 实验性自动难度（探索阶段与计划模式） |
+| `src/host/parallel.js` | 并行工作策略文本 |
+| `src/host/debug.js` | 内存环形日志与两条调试路由 |
+| `src/host/config.js` / `facade.js` / `sessions.js` | 配置 schema、适配器 facade、子代理判定 |
+| `client.js` | 客户端**构建产物**（顶部 GENERATED 标记，不要手改） |
+| `src/client/` | 客户端源码：10 个按职责命名的模块，共享一个 module-loader 闭包 |
+| `scripts/build-client.mjs` | 组装 `client.js`：`npm run build` / `dev`（watch）/ `build:check` |
+| `cordis.patch.yml` | Loader patch（`think-effort` 行，含完整配置） |
+| `locale/en.json`、`locale/zh.json` | `meta.title` / `meta.description` / `meta.detail` |
+| `docs/DETAIL.md`、`docs/DETAIL.zh.md`、`docs/settings-section.png` | 插件详情页（英/中 + 一张设置截图） |
+
+- npm 包只发布运行所需的 `index.js`、`src/host/**`、`client.js`、`cordis.patch.yml`、`locale/*.json`、`icon.svg`、详情页文件与 README/CHANGELOG/LICENSE；`src/client/`、`scripts/`、`test/` 只存在于仓库。
+- `npm run build` 重新生成 `client.js`；`npm run dev` 监听 `src/client/`；`npm run build:check` 校验产物与源码是否一致；`npm test` 先跑 `build:check` 再跑离线测试。
+- 不用打包器：DSH 客户端每个包只加载一个 `<plugin>/client.js`，模块共享同一个 module-loader 闭包，按 `MODULES` 顺序拼接即可，发布包保持零构建依赖。
+- 新增或重命名客户端模块时要同步 `scripts/build-client.mjs` 的 `MODULES`；构建脚本会拒绝清单遗漏、指向不存在的文件、首尾顺序错误与跨模块重名。
+- 客户端改动由 DSH 热替换到已打开的页面（刷新页面即可）；Host 改动需要重启 DSH 才生效。
+
 ## 兼容性
 
 - 只对 `llm-pi-ai` 路由声明能力；其他适配器（例如官方 DeepSeek 账户路由）本来就自带元数据，插件只补 `Auto`。
@@ -275,9 +301,9 @@ The same form is reachable from **two places**; both read and write the identica
 - **Settings → Automatic thinking depth** (recommended): sidebar foot → More → Settings; the entry sits right after "Built-in plugins" and carries a gauge icon;
 - **Plugins → Automatic thinking depth → Configure** on the row, when you are already browsing plugins.
 
-![The Settings entry](docs/settings-section.png)
+![The Settings entry](https://raw.githubusercontent.com/mhlywxl/dsh-think-effort/main/docs/settings-section.png)
 
-![The Plugins row configuration](docs/settings.png)
+![The Plugins row configuration](https://raw.githubusercontent.com/mhlywxl/dsh-think-effort/main/docs/settings.png)
 
 - **Depth assignment**: the ordinary-step Auto target, the model default, the **subagent effort**, and which models offer Auto;
 - **Cheap calls**: switch, level, and purpose list;
@@ -290,9 +316,9 @@ Every field is `volatile`: **Save** applies immediately, without a restart and w
 
 Turn on **Debug → Show the live effort-switch log in the conversation** and a movable window appears at the conversation's bottom-right corner:
 
-![The debug switch in Settings](docs/debug-settings.png)
+![The debug switch in Settings](https://raw.githubusercontent.com/mhlywxl/dsh-think-effort/main/docs/debug-settings.png)
 
-![The live effort-switch log](docs/debug-overlay.png)
+![The live effort-switch log](https://raw.githubusercontent.com/mhlywxl/dsh-think-effort/main/docs/debug-overlay.png)
 
 - **One line per request**: time, purpose (ordinary step / session title / compaction / auto-review), requested depth (`Auto` or an explicit level), the depth actually sent, and the model;
 - **Subagents are marked**: subagent sessions run in the same Host process, so their decisions land in the same window with a `Sub` badge;
@@ -313,9 +339,9 @@ Off by default. When on it applies only to the selector's `Auto`; an explicit `L
 
 Settings → Automatic thinking depth → **Automatic difficulty (experimental)**: master switch, exploration switch/depth/trigger/threshold/rounds, plan-mode switch/depth. Defaults are `auto / 1500 / 1 / Low / High`; run a few tasks with the HUD open and watch the `explore` badge before tuning.
 
-![The automatic-difficulty settings](docs/adaptive-settings.png)
+![The automatic-difficulty settings](https://raw.githubusercontent.com/mhlywxl/dsh-think-effort/main/docs/adaptive-settings.png)
 
-![The exploration downgrade in the live log](docs/adaptive-overlay.png)
+![The exploration downgrade in the live log](https://raw.githubusercontent.com/mhlywxl/dsh-think-effort/main/docs/adaptive-overlay.png)
 
 > This ports Reasonix's experimental reasoning governor (v1.39.11 retired its enforcement path and kept only shadow telemetry), so it stays opt-in and marked experimental: downgrading pure-reasoning tasks during exploration can hurt quality. Failure escalation and depth/preset maps are out of scope for this release.
 
@@ -346,6 +372,25 @@ Settings → Parallel work (experimental): master switch, write fan-out cap, rea
 ### Configuration
 
 Override the `think-effort` row in the profile's `cordis.patch.yml`; the fields are listed in the Chinese section above. `declareCapability`, `efforts`, `defaultEffort`, `auxPurposes`, `auxLevel`, `autoScope`, `subagentLevel`, `adaptiveEnabled`, `debugOverlay` and `trace` are the ones most often changed. Most users should use the visual settings page instead of editing this file.
+
+### Source layout and build
+
+The package follows the DSH bundle convention: the Host entry (`index.js`) and the client artifact (`client.js`) live at the package root, sources under `src/`, and the build script under `scripts/`.
+
+| Path | Responsibility |
+| --- | --- |
+| `index.js` | Host entry: re-exports `apply`, `Config` and the diagnostic helpers |
+| `src/host/` | Host implementation: policy, adapter facade, adaptive/parallel policies, debug journal and config |
+| `client.js` | Client **generated artifact** (GENERATED banner; do not edit) |
+| `src/client/` | Client sources: 10 responsibility-named modules sharing one module-loader closure |
+| `scripts/build-client.mjs` | Assembles `client.js`: `npm run build` / `dev` (watch) / `build:check` |
+| `locale/`, `docs/` | Localized metadata and the plugin detail page |
+| `cordis.patch.yml` | Loader patch for the `think-effort` row |
+
+- The npm package ships only runtime files (`index.js`, `src/host/**`, `client.js`, the patch, locales, icon and the detail page); `src/client/`, `scripts/` and `test/` stay in the repository.
+- `npm run build` regenerates `client.js`; `npm test` runs `build:check` first, then the offline bench.
+- No bundler: the client loads one `<plugin>/client.js`, the modules share one closure, and ordered concatenation keeps the browser half dependency-free.
+- Client changes hot-swap into the open page (refresh); Host changes need a DSH restart.
 
 ### Compatibility
 

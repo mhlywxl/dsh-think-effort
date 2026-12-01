@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.3 — 2026-12-01
+
+- **工程结构对齐 DSH bundle 规范（纯重构，运行行为不变）。** 包根只保留 loaders 需要的入口：`index.js`（Host）与 `client.js`（客户端产物）；Host 实现拆到 `src/host/`（`plugin` / `policy` / `adaptive` / `parallel` / `debug` / `config` / `facade` / `sessions`），`index.js` 只做装配与再导出。
+- **客户端源码拆成 10 个语义化模块。** `src/client/` 按职责分为 `entry` / `constants` / `locale` / `form-model` / `styles` / `ui` / `page` / `debug` / `section` / `apply`；`scripts/build-client.mjs` 用 `MODULES` 清单组装 `client.js`，生成物带 `//#region` 标记，支持 `npm run build` / `dev` / `build:check`，并拒绝清单遗漏、重复、首尾顺序错误与跨模块重名。
+- **npm 只发布运行时文件。** `files` 从 `src/**` 收紧为 `src/host/**`；README 截图改用 raw 绝对 URL，不再随包发布；详情页文档改名为 `docs/DETAIL.md`（英文）并更新 `meta.detail`。
+- **补齐工程约定测试。** 新增 `test/conventions.test.mjs`：产物与源码一致、清单覆盖、退役布局不得复活、`exports` / `files` / `dsh` 契约、`meta.detail` 文件存在、真实 tarball 只含发布文件。
+- 版本升到 0.7.3。
+
+**English summary:** Structure-only refactor to match the DSH bundle convention: the Host implementation moves to `src/host/` with `index.js` as the assembly entry, the client sources move to `src/client/` as 10 responsibility-named modules assembled by an explicit `MODULES` manifest in `scripts/build-client.mjs` (build / watch / check with manifest validation), the npm package publishes runtime files only, the English detail document becomes `docs/DETAIL.md`, and a new conventions test pins the layout, manifests and packed payload. Version 0.7.3; runtime behavior is unchanged.
+
 ## 0.7.2 — 2026-11-27
 
 - **修复并行工作开关不生效**：`systemPrompt` 是 Cordis 的 scoped 服务，插件在 apply 阶段用 `ctx.get('systemPrompt')` 拿到的是 `undefined`，导致 section 从未注册、开关看起来无效。改为 `ctx.inject(['systemPrompt'], scope => scope.systemPrompt.section(...))`，服务就绪后注册；没有 prompt registry 的组合仍然只跳过这一段，不影响档位策略。
