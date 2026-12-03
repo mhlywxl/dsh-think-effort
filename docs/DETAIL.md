@@ -31,6 +31,8 @@ Turn on **Debug → Show the live effort-switch log in the conversation** and a 
 
 Two halves: the Host half appends each decision, at the adapter boundary, to an **in-memory ring buffer** (300 records at most, never written to the session log or disk) and serves it through two `webServer` routes — a cursor-based read and a clear; the browser half polls only while the switch is on, and keeps the window's position and open state in browser storage. With the switch off the routes answer `enabled: false`, the window disappears, and recording stops.
 
+Because a record carries the Session title and identifiers, both routes borrow the Host's browser authentication through `ctx.connection.requestRejection` — the same Host/Origin fence and signed session cookie as `/api` — before they read or clear anything. When a composition provides no authentication service, the routes refuse every request with 401 rather than expose the journal.
+
 ## Automatic difficulty (experimental)
 
 The opt-in `adaptiveEnabled` switch. When on it applies only to the selector's `Auto`:

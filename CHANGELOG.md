@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.4 — 2026-12-03
+
+- **修复调试日志接口未接入宿主认证**：`GET /think-effort/debug` 与 `POST /think-effort/debug/clear` 此前只检查 `Sec-Fetch-Site`，而记录里带有会话标题与 Session 标识；在 Host 绑定 loopback 的部署里，本机其它进程可以直接读取这些数据。现在两条路由在返回任何内容或清空之前，都先调用 `ctx.connection.requestRejection`——与 `/api` 相同的 Host/Origin 栅栏和签名浏览器会话 Cookie：未认证返回 401，跨站或不可信来源返回 403。
+- **缺少认证服务时拒绝**：组合中没有 `connection` 服务（或其 `requestRejection` 不可用、抛错）时，两条路由一律返回 401，不再回落到弱校验。
+- 清空路由仍要求 `x-think-effort-debug: 1`；认证先于该头校验，被拒绝的请求不改动缓冲区。
+- 测试新增认证缺失、认证拒绝、认证抛错与请求委派断言；离线测试 70 项全绿。
+- 文档（README / DETAIL，中英）补充认证说明。版本升到 0.7.4。
+
+**English summary:** Wire the debug routes into Host authentication. `GET /think-effort/debug` and `POST /think-effort/debug/clear` now call `ctx.connection.requestRejection` (the same Host/Origin fence and signed browser-session cookie as `/api`) before serving records that contain Session titles and ids; an unauthenticated request gets 401, a cross-site or untrusted one 403, and a composition without the authentication service fails closed with 401. The clear route keeps its `x-think-effort-debug` header check, evaluated after authentication. Offline tests: 70 passing. Version 0.7.4.
+
 ## 0.7.3 — 2026-12-01
 
 - **工程结构对齐 DSH bundle 规范（纯重构，运行行为不变）。** 包根只保留 loaders 需要的入口：`index.js`（Host）与 `client.js`（客户端产物）；Host 实现拆到 `src/host/`（`plugin` / `policy` / `adaptive` / `parallel` / `debug` / `config` / `facade` / `sessions`），`index.js` 只做装配与再导出。

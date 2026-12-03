@@ -88,6 +88,7 @@ DSH Desktop → **插件市场**搜索 `dsh-think-effort` 安装；或 **插件 
 - **切换直观可见**：插件真正改写了档位（如 `auto → high`）的行高亮；同一会话同一用途的档位发生变化时，行尾出现 `⇄`；
 - **筛选与复制**：可在「当前会话 / 全部会话 / 仅切换」之间切换，一键复制为文本，方便贴到 issue；
 - **只记录、不改变请求**：关掉开关后日志立即停止记录，窗口消失；记录只存在 Host 内存里（最多 300 条），不写会话日志、不落盘。
+- **走宿主认证**：这两条路由在 `/api` 桥之外，因此读取与清空都必须先通过 `ctx.connection.requestRejection`——与 `/api` 相同的 Host/Origin 校验和浏览器会话 Cookie。记录里含会话标题与 Session 标识，只发给已认证的页面；组合里没有认证服务时两条路由一律返回 401，不返回任何记录。
 
 窗口位置与展开状态记在浏览器本地，刷新页面后保持原样；「设置更新」「能力声明」也会作为事件出现在日志里，方便确认保存是否生效。
 
@@ -325,6 +326,7 @@ Turn on **Debug → Show the live effort-switch log in the conversation** and a 
 - **Switches stand out**: rows the plugin actually rewrote (for example `auto → high`) are highlighted, and a level change for the same session and purpose is marked `⇄`;
 - **Filter and copy**: switch between this session, all sessions, and switches only; copy the log as text for an issue report;
 - **Records only, never rewrites**: turning the switch off stops recording and hides the window; the journal lives in Host memory (300 records at most) and never touches the session log or disk.
+- **Behind Host authentication**: both routes sit outside the `/api` bridge, so every read and clear first passes `ctx.connection.requestRejection` — the same Host/Origin fence and signed browser-session cookie as `/api`. Records carry Session titles and ids, so only an authenticated page receives them; a composition without that service answers 401 instead of serving the journal.
 
 The window's position and open state persist in the browser, so a page refresh keeps them. Settings updates and capability declarations also appear as events, which makes a save's effect easy to confirm.
 

@@ -50,8 +50,23 @@ function fakeAdapter(efforts) {
   };
 }
 
+/**
+ * The Host authentication seam the debug routes borrow: `requestRejection`
+ * answers the refusal status (undefined admits) and records every request.
+ */
+function fakeConnection(rejection) {
+  const seen = [];
+  return {
+    seen,
+    requestRejection(request) {
+      seen.push(request);
+      return rejection;
+    },
+  };
+}
+
 /** Minimal Cordis-context stand-in: only what `apply` touches. */
-function fakeHost({ section = PI_AI_SECTION, adapter, planMode, agentPresets, systemPrompt }) {
+function fakeHost({ section = PI_AI_SECTION, adapter, planMode, agentPresets, systemPrompt, connection = fakeConnection() }) {
   const updates = [];
   const listeners = new Map();
   const cleanups = [];
@@ -83,6 +98,7 @@ function fakeHost({ section = PI_AI_SECTION, adapter, planMode, agentPresets, sy
       if (name === 'planMode') return planMode;
       if (name === 'agentPresets') return agentPresets;
       if (name === 'systemPrompt') return systemPrompt;
+      if (name === 'connection') return connection;
       return undefined;
     },
     on(name, listener) {
@@ -132,7 +148,7 @@ function callRoute(route, { method = 'GET', url = '/think-effort/debug', headers
       if (typeof text === 'string' && text !== '') chunks.push(text);
     },
   };
-  route.handler({ method, url, headers }, response);
+  route.handler({ method, url, headers: { host: '127.0.0.1:55106', ...headers } }, response);
   return { status, body: chunks.length > 0 ? JSON.parse(chunks.join('')) : null };
 }
 
@@ -505,4 +521,31 @@ test('the parallel-work section is skipped when the composition has no system pr
   await tick();
   // Reaching this point without a throw is the contract: a composition without
   // a system-prompt service still boots the rest of the plugin.
+});
+
+test('the debug routes are refused when the Host has no authentication service', async () => {
+  const host = fakeHost({ adapter: fakeAdapter(['low', 'high', 'max']), connection: null });
+  apply(host.ctx, { debugOverlay: true });
+  await tick();
+  await tick();
+  const route = host.routes.get('/think-effort/debug');
+  assert.ok(route, 'the route still exists, so the refusal is observable');
+  const answer = callRoute(route);
+  assert.equal(answer.status, 401);
+  assert.equal(answer.body.error, 'unauthorized');
+});
+
+test('the debug routes delegate admission to the Host connection', async () => {
+  const connection = fakeConnection(undefined);
+  const host = fakeHost({ adapter: fakeAdapter(['low', 'high', 'max']), connection });
+  apply(host.ctx, { debugOverlay: true });
+  await tick();
+  await tick();
+  const route = host.routes.get('/think-effort/debug');
+  const answer = callRoute(route);
+  assert.equal(answer.status, 200);
+  assert.equal(connection.seen.length, 1, 'the Host connection judged the request');
+
+  connection.requestRejection = () => 401;
+  assert.equal(callRoute(route).status, 401);
 });

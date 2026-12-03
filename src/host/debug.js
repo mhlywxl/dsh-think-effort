@@ -22,6 +22,11 @@
  *   current bounds, so a client that fell behind can discard its view instead of
  *   showing a gap. `POST …/clear` empties the buffer (guarded by a header, so a
  *   cross-site form post cannot reach it).
+ * - Records carry Session identity (id, parent, root, title), so the routes sit
+ *   behind the Host's own browser authentication: `ctx.connection` decides every
+ *   read and clear, exactly as it decides an `/api` request. A composition
+ *   without that service has no authentication to borrow, so the routes refuse
+ *   (401) instead of serving the journal.
  *
  * @module dsh-think-effort/debug
  */
@@ -48,19 +53,36 @@ function sendJson(response, status, body) {
 }
 
 /**
- * Whether a request comes from this application's own page.
+ * Borrow the Host's browser authentication for one journal request.
  *
- * The custom route sits outside the `/api` bridge, so it has no cookie
- * authentication of its own. Browsers send `Sec-Fetch-Site` on every request
- * they make; a cross-site request is refused, while a missing header (an older
- * engine, or the desktop page's own transport) is admitted — the Host binds to
- * loopback in every shipped composition.
+ * The custom route sits outside the `/api` bridge, so it has no authentication
+ * of its own. `ctx.connection.requestRejection` is the Host seam for exactly
+ * this: it applies the same Host/Origin fence and signed browser-session check
+ * to another Web route, and answers 401 or 403 when the request may not
+ * proceed. A composition without that service cannot authenticate the caller,
+ * so the journal stays closed instead of falling back to the network fence.
+ *
+ * @param {() => object | undefined} hostAuth live lookup for `ctx.connection`.
  * @param {object} request Node request.
- * @returns {boolean} true when the request may read the journal.
+ * @returns {401 | 403 | undefined} the refusal status, or undefined when admitted.
  */
-function sameOrigin(request) {
-  const site = request?.headers?.['sec-fetch-site'];
-  return typeof site !== 'string' || site === 'same-origin' || site === 'none';
+function refusalOf(hostAuth, request) {
+  if (typeof hostAuth !== 'function') return 401;
+  let connection;
+  try {
+    connection = hostAuth();
+  } catch {
+    return 401;
+  }
+  if (connection === null || connection === undefined
+    || typeof connection.requestRejection !== 'function') return 401;
+  try {
+    const rejection = connection.requestRejection(request);
+    return rejection === 401 || rejection === 403 ? rejection : undefined;
+  } catch {
+    /* a failing authentication seam must not open the journal */
+    return 401;
+  }
 }
 
 /**
@@ -133,9 +155,11 @@ export function createDebugJournal({ limit = DEBUG_LIMIT, now = () => Date.now()
  * @param {object} options wiring.
  * @param {object} options.journal the journal to serve.
  * @param {() => boolean} options.enabled live debug switch.
+ * @param {() => object | undefined} options.hostAuth live `ctx.connection` lookup;
+ *   absent or unloadable means the routes refuse every request.
  * @returns {() => void} disposer removing both routes.
  */
-export function registerDebugRoutes(webCtx, { journal, enabled }) {
+export function registerDebugRoutes(webCtx, { journal, enabled, hostAuth }) {
   const disposers = [];
   try {
     disposers.push(webCtx.webServer.register({
@@ -146,8 +170,9 @@ export function registerDebugRoutes(webCtx, { journal, enabled }) {
           sendJson(response, 405, { ok: false, error: 'method' });
           return;
         }
-        if (!sameOrigin(request)) {
-          sendJson(response, 403, { ok: false, error: 'origin' });
+        const refusal = refusalOf(hostAuth, request);
+        if (refusal !== undefined) {
+          sendJson(response, refusal, { ok: false, error: refusal === 401 ? 'unauthorized' : 'forbidden' });
           return;
         }
         if (enabled() !== true) {
@@ -172,8 +197,13 @@ export function registerDebugRoutes(webCtx, { journal, enabled }) {
           sendJson(response, 405, { ok: false, error: 'method' });
           return;
         }
-        if (!sameOrigin(request) || request.headers?.[DEBUG_CLEAR_HEADER] !== '1') {
-          sendJson(response, 403, { ok: false, error: 'origin' });
+        const refusal = refusalOf(hostAuth, request);
+        if (refusal !== undefined) {
+          sendJson(response, refusal, { ok: false, error: refusal === 401 ? 'unauthorized' : 'forbidden' });
+          return;
+        }
+        if (request.headers?.[DEBUG_CLEAR_HEADER] !== '1') {
+          sendJson(response, 403, { ok: false, error: 'header' });
           return;
         }
         sendJson(response, 200, { ok: true, latest: journal.clear() });
