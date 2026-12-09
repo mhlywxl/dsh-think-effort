@@ -15,6 +15,7 @@ Declarative thinking-depth control for DeepSeek (and other) reasoning models: th
 
 - Pick `Auto` in the model selector to state "use the default depth", or a concrete depth to pin it.
 - Leaving the depth unset (the native "provider default" row) behaves like `Auto` on ordinary steps — both land on the declared default; `Auto` only records the intent in the session. The cheap-call downgrade applies either way.
+- **An upgrade or restart keeps Auto.** Unload records every Session still on Auto under `$DSH_HOME/data/dsh-think-effort/auto-sessions.<profile>.json`; the next generation restores `auto` when that Session resumes, before its first request. A model or depth you changed afterwards wins and is never overwritten; records expire after seven days.
 - The recognized models, default depth and cheap-call list live in the plugin row's config (`think-effort` in `cordis.patch.yml`).
 - The visual settings page has **two entries**, both editing the same form: **Settings → Automatic thinking depth** (recommended), or **Plugins → Automatic thinking depth → Configure** on the row. Every field is `volatile`, so Save applies immediately without a restart.
 

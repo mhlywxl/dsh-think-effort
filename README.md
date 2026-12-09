@@ -56,6 +56,8 @@ DSH Desktop → **插件市场**搜索 `dsh-think-effort` 安装；或 **插件 
 4. 想核对具体模型，可让 Agent 调用只读工具 `reasoning_effort_status`，它会报告该模型声明的档位、默认档、`Auto` 与子代理的解析结果、廉价调用档位，不发送任何模型请求。
 
 > **升级已安装版本**是另一回事：DSH 需要重启 Host 才能载入新的 JavaScript 模块代际（安装结果会报 `restart-required`）。这是 DSH 的进程模型，不是本插件的行为。
+>
+> **升级不再丢掉 Auto**：卸载旧代际时插件会把当时还在 Auto 的会话记到 `$DSH_HOME/data/dsh-think-effort/auto-sessions.<profile>.json`，新代际在该会话恢复时、首个请求之前把 `auto` 放回，不需要手动重选。你在升级窗口里之后又改过的模型/档位优先，不会被覆盖；记录 7 天后过期。若只卸载而不重新安装，会话停在你后来选择的档位上。旧版本升级过程中已经丢掉的 Auto 无法追溯，升级到 0.7.5 后手动切回一次即可，之后每次更新都会保留。
 
 ### 可视化设置
 
@@ -294,6 +296,8 @@ Copy the `.tgz` (or an unpacked directory with `package.json` at its root) to th
 4. For a specific model, ask the agent to call the read-only `reasoning_effort_status` tool: it reports the declared depths, the default, what `Auto` and subagents resolve to, and the cheap-call depth, without sending a model request.
 
 > **Upgrading an installed version** is different: DSH must restart the Host to load a fresh JavaScript module generation (`restart-required`). That is DSH's process model, not this plugin's behavior.
+>
+> **An upgrade no longer drops Auto.** While the old generation unloads, it remembers every Session still on Auto under `$DSH_HOME/data/dsh-think-effort/auto-sessions.<profile>.json`; the next generation puts `auto` back when that Session resumes, before its first request — no manual re-pick. A model or depth you change after the upgrade wins and is not overwritten, and records expire after seven days. Uninstalling without reinstalling leaves Sessions on whatever depth you picked afterwards. An Auto already lost to an older version cannot be recovered retrospectively: re-pick it once after upgrading to 0.7.5, and later updates keep it.
 
 ### Visual settings
 

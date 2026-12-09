@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.5 — 2026-12-09
+
+- **升级插件不再丢掉 Auto。** 卸载/更新本插件时，旧实现会把每个 live 会话的 `auto` 档位改写成语义上的“提供方默认”，否则 DSH 会用不再存在的档位拒绝请求；代价是重启后所有人都得手动切回 Auto。现在在退休前先把会话的 `provider` / `model`、退休事件将占用的 `seq` 与时间写进 `$DSH_HOME/data/dsh-think-effort/auto-sessions.<profile>.json`，下一次挂载（HMR 或重启后恢复会话）会在该会话首个请求之前把 `auto` 放回去。
+- **只恢复“仍是那次退休结果”的会话。** 恢复前比对会话日志里最后一条 `model/selection`：只有它正是退休事件、且会话当前仍是同一条 route 的“未选档位”状态时才恢复。用户在插件缺席期间改过模型或档位时，以用户的最新选择为准，不会被回滚；恢复成功后条目立即消费，未恢复的条目 7 天后过期。
+- **存储失败是降级而非故障。** 目录只读、磁盘满、文件损坏或来自别的 profile 时，插件只是没有可恢复的记录；卸载、恢复与请求都不受影响。
+- 测试新增 `test/auto-memory.test.mjs`（6 项：读写、profile 隔离、过期、损坏文件、forget、路径）与 `test/apply.test.mjs` 中的卸载→重载恢复、HMR 恢复、用户后改档位优先、不可写目录四项断言；离线 80 项全绿。
+- 文档（README / DETAIL，中英）补充升级说明。版本升到 0.7.5。
+- 注意：本版本之前已经丢掉的 Auto 不能追溯恢复；升级到 0.7.5 后手动切回一次，之后每次更新都会保留。
+
+**English summary:** Stop losing `auto` across a plugin update. Unload must retire the mask from live Sessions (DSH validates a Session's selection against the model vocabulary on every request), so the old code rewrote `auto` to the provider default and nothing put it back after the restart. Unload now records each Session's route, the sequence its retirement will occupy, and the time under `$DSH_HOME/data/dsh-think-effort/auto-sessions.<profile>.json`; the next mount (HMR or a resume after a restart) restores `auto` before that Session's first request. A restore only happens while the retirement is still the Session's latest `model/selection`, so a user's later model/depth pick wins; entries expire after seven days and a missing, corrupt, or unwritable file only disables the restore. Six storage unit tests and four plugin-lifecycle assertions were added; 80 offline tests pass. An Auto already lost to an older version is not recoverable retrospectively; re-pick it once after upgrading to 0.7.5 and later updates keep it. Version 0.7.5.
+
 ## 0.7.4 — 2026-12-03
 
 - **修复调试日志接口未接入宿主认证**：`GET /think-effort/debug` 与 `POST /think-effort/debug/clear` 此前只检查 `Sec-Fetch-Site`，而记录里带有会话标题与 Session 标识；在 Host 绑定 loopback 的部署里，本机其它进程可以直接读取这些数据。现在两条路由在返回任何内容或清空之前，都先调用 `ctx.connection.requestRejection`——与 `/api` 相同的 Host/Origin 栅栏和签名浏览器会话 Cookie：未认证返回 401，跨站或不可信来源返回 403。
