@@ -103,7 +103,20 @@ jobs:
           set -euo pipefail
           pkg="$(node --input-type=module -e 'import { readFileSync } from "node:fs"; process.stdout.write(JSON.parse(readFileSync("package.json", "utf8")).name)')"
           version="$(node --input-type=module -e 'import { readFileSync } from "node:fs"; process.stdout.write(JSON.parse(readFileSync("package.json", "utf8")).version)')"
-          if npm view "${pkg}@${version}" version >/dev/null 2>&1; then
+          # A successful publish answers 202 while the registry processes the
+          # version, so a re-run seconds later can still see it as absent. Poll
+          # the authoritative registry rather than the local metadata cache.
+          is_visible() {
+            npm view --prefer-online "${pkg}@${version}" version >/dev/null 2>&1
+          }
+          wait_for_visible() {
+            for _attempt in $(seq 1 45); do
+              if is_visible; then return 0; fi
+              sleep 4
+            done
+            return 1
+          }
+          if is_visible; then
             echo "published=false" >> "$GITHUB_OUTPUT"
             {
               echo "## npm"
@@ -120,10 +133,30 @@ jobs:
             echo "::warning::NPM_TOKEN is not set; falling back to npm trusted publishing (OIDC)."
           fi
           set +e
-          npm publish --provenance --access public
+          npm publish --provenance --access public > /tmp/npm-publish.log 2>&1
           status=$?
           set -e
+          cat /tmp/npm-publish.log
           if [ "$status" -ne 0 ]; then
+            # 409 means the exact version already exists or is still being
+            # finalized from an earlier run. That is the idempotent outcome this
+            # workflow promises, not a failure: wait until it is readable.
+            if grep -qE "previously staged version|EPUBLISHCONFLICT|E409|409 Conflict" /tmp/npm-publish.log; then
+              echo "::notice::npm reports ${pkg}@${version} as already staged; waiting for it to become visible."
+              if wait_for_visible; then
+                # This run published nothing: an earlier run owns the release
+                # that goes with the version, so do not cut another one here.
+                echo "published=false" >> "$GITHUB_OUTPUT"
+                {
+                  echo "## npm"
+                  echo
+                  echo "\`${pkg}@${version}\` was already staged by an earlier run and is now on the registry - nothing was published by this run."
+                } >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+              echo "::error::${pkg}@${version} is staged but did not become visible within 3 minutes."
+              exit 1
+            fi
             echo "::group::npm debug log (OIDC diagnostics)"
             debuglog="$(ls -t "${HOME}/.npm/_logs"/*-debug-0.log 2>/dev/null | head -1)"
             if [ -n "${debuglog}" ]; then
