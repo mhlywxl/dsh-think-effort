@@ -52,6 +52,7 @@ import { createDebugJournal, registerDebugRoutes } from './debug.js';
 import { readConfig } from './config.js';
 import { FACADE, facades, adapterFacade } from './facade.js';
 import { isSubagentAgent } from './sessions.js';
+import { AutoMemory } from './auto-memory.js';
 
 /** The llm-pi-ai settings entry id in a composed profile. */
 const PI_AI_NAMESPACE = 'llm-pi-ai';
@@ -105,6 +106,103 @@ export function apply(ctx, rawConfig) {
     return;
   }
 
+  // ── durable Auto memory ──────────────────────────────────────────────────
+  // `auto` is a mask this bundle installs. DSH validates a Session's durable
+  // selection against the model vocabulary on every request, so unloading has
+  // to retire the mask from every live Session. The retired intent is kept in
+  // a small per-profile file so an update/reload can put it back before the
+  // Session's next request; a real uninstall just leaves every Session on the
+  // provider default.
+  const autoMemory = new AutoMemory({ profile: process.env.DSH_PROFILE });
+  /** True while this bundle itself writes a retirement event. */
+  let retiring = false;
+  /** True while this bundle writes the restored selection. */
+  let restoring = false;
+
+  /** Session identity of one live Agent or Session. */
+  const sessionIdOf = (agent) => {
+    const id = agent?.id ?? agent?.session?.header?.id ?? agent?.session?.id;
+    return typeof id === 'string' && id !== '' ? id : undefined;
+  };
+
+  /**
+   * Read the latest committed `model/selection` event from a Session log.
+   * @param {object} session live Session handle.
+   * @returns {object | undefined} the latest selection event.
+   */
+  const latestSelection = (session) => {
+    if (session === null || typeof session !== 'object') return undefined;
+    if (typeof session.snapshotEvents !== 'function') return undefined;
+    let events;
+    try {
+      events = session.snapshotEvents();
+    } catch {
+      return undefined;
+    }
+    if (!Array.isArray(events)) return undefined;
+    for (let index = events.length - 1; index >= 0; index -= 1) {
+      if (events[index]?.type === 'model/selection') return events[index];
+    }
+    return undefined;
+  };
+
+  /**
+   * Put a remembered Auto selection back onto one live Agent.
+   *
+   * Only the exact route with no chosen level qualifies: a later pick (even one
+   * made while this bundle was unmounted) is the user's latest intent and wins.
+   * A recorded retirement sequence makes that distinction durable.
+   * @param {object} agent live Agent handle.
+   * @returns {boolean} whether `auto` was restored.
+   */
+  const restoreAutoSelection = (agent) => {
+    try {
+      const sessionId = sessionIdOf(agent);
+      if (sessionId === undefined) return false;
+      const saved = autoMemory.recall(sessionId);
+      if (saved === undefined) return false;
+      const current = agent?.model?.current?.();
+      if (current === undefined) return false;
+      if (current.provider !== saved.provider || current.model !== saved.model
+        || current.reasoningEffort !== undefined) {
+        autoMemory.forget(sessionId);
+        return false;
+      }
+      if (saved.seq !== undefined) {
+        const latest = latestSelection(agent?.session);
+        if (latest === undefined || latest.seq !== saved.seq - 1
+          || latest.data?.provider !== saved.provider || latest.data?.model !== saved.model
+          || latest.data?.reasoningEffort !== undefined) {
+          autoMemory.forget(sessionId);
+          return false;
+        }
+      }
+      restoring = true;
+      try {
+        agent.model.select({ provider: current.provider, model: current.model, reasoningEffort: 'auto' });
+      } finally {
+        restoring = false;
+      }
+      autoMemory.forget(sessionId);
+      ctx.logger?.info?.('[think-effort] restored auto selection on %s/%s after reload', current.provider, current.model);
+      return true;
+    } catch {
+      /* a restore must never reject Session creation */
+      return false;
+    }
+  };
+
+  /** Restore every remembered live Agent (an HMR reload has no new `agent/created`). */
+  const restoreLiveSelections = () => {
+    try {
+      const agents = ctx.get('agents');
+      const live = typeof agents?.list === 'function' ? agents.list() : [];
+      for (const agent of live) restoreAutoSelection(agent);
+    } catch {
+      /* memory is advisory */
+    }
+  };
+
   /** Models this plugin declared, keyed `provider/model` (used by `autoScope: declared`). */
   const declaredModels = new Set();
   /**
@@ -122,6 +220,22 @@ export function apply(ctx, rawConfig) {
       return false;
     }
   };
+
+  // Remember explicit Auto picks while the bundle runs. This keeps the marker
+  // current across a crash (the unload hook may never run) and clears it as
+  // soon as the user moves off Auto, so a later reload restores nothing stale.
+  ctx.on('session/event', (session, event) => {
+    if (retiring || restoring || event?.type !== 'model/selection') return;
+    const sessionId = sessionIdOf(session);
+    if (sessionId === undefined) return;
+    const selection = event.data;
+    if (selection === null || typeof selection !== 'object') return;
+    if (selection.reasoningEffort === 'auto') {
+      autoMemory.remember(sessionId, { provider: selection.provider, model: selection.model });
+    } else {
+      autoMemory.forget(sessionId);
+    }
+  });
   /** Log de-duplication for per-request decisions. */
   const logged = new Set();
 
@@ -486,6 +600,10 @@ export function apply(ctx, rawConfig) {
 
   install();
   syncCapabilities();
+  // A reload can find Sessions that were live across the swap; a fresh resume
+  // arrives later through `agent/created`.
+  restoreLiveSelections();
+  ctx.on('agent/created', ({ agent }) => { restoreAutoSelection(agent); });
 
   ctx.on('llm/adapters-updated', () => {
     install();
@@ -622,8 +740,14 @@ export function apply(ctx, rawConfig) {
   });
 
   // Unload: put every registry entry we replaced back, then retire a durable
-  // `auto` selection so a session cannot keep a mask that no longer resolves
+  // `auto` selection so a Session cannot keep a mask that no longer resolves
   // (DSH validates the selection against the model's efforts on every request).
+  //
+  // Retiring is lossy on its own: updating the bundle unloads it while Sessions
+  // are live, and the next generation would otherwise leave them on the provider
+  // default. The exact route, the sequence the retirement will occupy, and the
+  // time are written first, and the next mount puts `auto` back on the same
+  // Sessions before their next request.
   ctx.effect(() => () => {
     const llm = ctx.get('llm');
     const adapters = llm?.adapters;
@@ -639,16 +763,43 @@ export function apply(ctx, rawConfig) {
     try {
       const agents = ctx.get('agents');
       const live = typeof agents?.list === 'function' ? agents.list() : [];
+      /** @type {Array<{sessionId: string, provider: string, model: string, seq?: number}>} */
+      const remembered = [];
+      /** @type {Array<{agent: object, provider: string, model: string}>} */
+      const retiringAgents = [];
       for (const agent of live) {
         const current = agent?.model?.current?.();
         if (current === undefined || current.reasoningEffort !== 'auto') continue;
-        const { provider, model } = current;
-        const { reasoningEffort: _drop, ...rest } = current;
-        agent.model.select(rest);
-        ctx.logger?.info?.('[think-effort] retired auto selection on %s/%s at unload', provider, model);
+        retiringAgents.push({ agent, provider: current.provider, model: current.model });
+        const sessionId = sessionIdOf(agent);
+        if (sessionId !== undefined) {
+          const seq = agent?.session?.seq;
+          remembered.push({
+            sessionId,
+            provider: current.provider,
+            model: current.model,
+            // `agent.model.select` appends exactly one event when the
+            // retirement changes the selection, which is the only path here.
+            ...typeof seq === 'number' && Number.isSafeInteger(seq) && seq >= 0 ? { seq: seq + 1 } : {},
+          });
+        }
+      }
+      // Persist before the durable retirement so a crash in between still has
+      // the intent; a mismatched or missing retirement is rejected on restore.
+      if (remembered.length > 0) autoMemory.rememberMany(remembered);
+      retiring = true;
+      for (const { agent, provider, model } of retiringAgents) {
+        try {
+          agent.model.select({ provider, model });
+          ctx.logger?.info?.('[think-effort] retired auto selection on %s/%s at unload', provider, model);
+        } catch (error) {
+          ctx.logger?.warn?.('[think-effort] could not retire auto selection on %s/%s', provider, model, error);
+        }
       }
     } catch {
       /* unload must not throw */
+    } finally {
+      retiring = false;
     }
   }, 'think-effort: adapters and auto selections');
 }

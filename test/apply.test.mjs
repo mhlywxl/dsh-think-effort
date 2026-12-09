@@ -4,9 +4,19 @@
  * the per-request effort the adapter receives — plus the unload contract.
  */
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test, { after } from 'node:test';
 
 import { apply, Config, isSubagentAgent } from '../index.js';
+
+// The Host derives its data directory from these variables; keep every unload
+// and restore in this file inside one throwaway home instead of the real ~/.dsh.
+const TEST_HOME = mkdtempSync(join(tmpdir(), 'dsh-think-effort-apply-'));
+process.env.DSH_HOME = TEST_HOME;
+process.env.DSH_PROFILE = 'test-apply';
+after(() => { rmSync(TEST_HOME, { recursive: true, force: true }); });
 
 const PI_AI_SECTION = {
   providers: {
@@ -102,8 +112,13 @@ function fakeHost({ section = PI_AI_SECTION, adapter, planMode, agentPresets, sy
       return undefined;
     },
     on(name, listener) {
-      listeners.set(name, listener);
-      return () => {};
+      const registered = listeners.get(name) ?? [];
+      registered.push(listener);
+      listeners.set(name, registered);
+      return () => {
+        const remaining = (listeners.get(name) ?? []).filter((entry) => entry !== listener);
+        listeners.set(name, remaining);
+      };
     },
     effect(fn) {
       cleanups.push(fn());
@@ -127,7 +142,7 @@ function fakeHost({ section = PI_AI_SECTION, adapter, planMode, agentPresets, sy
       return () => {};
     },
     emit(name, ...args) {
-      listeners.get(name)?.(...args);
+      for (const listener of listeners.get(name) ?? []) listener(...args);
     },
     flush() {
       for (const cleanup of cleanups) cleanup();
@@ -548,4 +563,136 @@ test('the debug routes delegate admission to the Host connection', async () => {
 
   connection.requestRejection = () => 401;
   assert.equal(callRoute(route).status, 401);
+});
+
+/**
+ * One live Agent with a Session log, so the unload/restore sequence numbers in
+ * the memory file can be exercised exactly as the Host would write them.
+ */
+function fakeLiveAgent({ id, selection }) {
+  let current = { ...selection };
+  const log = selection.reasoningEffort === undefined
+    ? []
+    : [{ type: 'model/selection', seq: 0, time: Date.now(), data: { ...selection } }];
+  return {
+    id,
+    get selection() {
+      return { ...current };
+    },
+    /** Append a selection as another component (or the user) would. */
+    append(data) {
+      log.push({ type: 'model/selection', seq: log.length, time: Date.now(), data: { ...data } });
+      current = { ...data };
+    },
+    session: {
+      get seq() {
+        return log.length;
+      },
+      snapshotEvents: () => log,
+    },
+    model: {
+      current: () => ({ ...current }),
+      select(next) {
+        current = { ...next };
+        log.push({ type: 'model/selection', seq: log.length, time: Date.now(), data: { ...next } });
+      },
+    },
+  };
+}
+
+/** One profile's memory file, as the Host wrote it. */
+function readMemory(profile = 'test-apply') {
+  return JSON.parse(readFileSync(join(TEST_HOME, 'data', 'dsh-think-effort', `auto-sessions.${profile}.json`), 'utf8'));
+}
+
+/** A fresh Host whose Agent registry starts empty, like a process restart. */
+function reloadedHost() {
+  const host = fakeHost({ adapter: fakeAdapter(['low', 'high', 'max']) });
+  host.agents.list = () => [];
+  return host;
+}
+
+test('a reload restores the Auto that the unload retirement took away', async () => {
+  const route = { provider: 'aigw-coding', model: 'deepseek-v4.1-flash-1017' };
+  const sessionId = 'session-restore-auto';
+
+  const first = fakeHost({ adapter: fakeAdapter(['low', 'high', 'max']) });
+  const agent = fakeLiveAgent({ id: sessionId, selection: { ...route, reasoningEffort: 'auto' } });
+  first.agents.list = () => [agent];
+  apply(first.ctx, {});
+  first.ctx.flush();
+
+  // The retirement is durable and the intent is written beside it.
+  assert.deepEqual(agent.selection, route);
+  const remembered = readMemory().sessions[sessionId];
+  assert.equal(remembered.provider, route.provider);
+  assert.equal(remembered.model, route.model);
+  assert.equal(remembered.seq, 2, 'the retirement event is the next log entry');
+
+  // A later start mounts the bundle before the Session is resumed.
+  const second = reloadedHost();
+  apply(second.ctx, {});
+  second.ctx.emit('agent/created', { agent });
+  assert.deepEqual(agent.selection, { ...route, reasoningEffort: 'auto' });
+  assert.deepEqual(readMemory().sessions, {}, 'a restored entry is consumed');
+});
+
+test('an HMR reload restores a Session that never left the registry', () => {
+  const route = { provider: 'aigw-coding', model: 'deepseek-v4.1-flash-1017' };
+  const sessionId = 'session-hmr-restore';
+
+  const first = fakeHost({ adapter: fakeAdapter(['low', 'high', 'max']) });
+  const agent = fakeLiveAgent({ id: sessionId, selection: { ...route, reasoningEffort: 'auto' } });
+  first.agents.list = () => [agent];
+  apply(first.ctx, {});
+  first.ctx.flush();
+  assert.deepEqual(agent.selection, route);
+
+  // The next generation mounts while the same Agent is still live: no
+  // `agent/created` will fire, so the mount itself has to repair it.
+  const second = fakeHost({ adapter: fakeAdapter(['low', 'high', 'max']) });
+  second.agents.list = () => [agent];
+  apply(second.ctx, {});
+  assert.deepEqual(agent.selection, { ...route, reasoningEffort: 'auto' });
+});
+
+test('a later pick outranks the remembered Auto', () => {
+  const route = { provider: 'aigw-coding', model: 'deepseek-v4.1-flash-1017' };
+  const sessionId = 'session-later-pick';
+
+  const first = fakeHost({ adapter: fakeAdapter(['low', 'high', 'max']) });
+  const agent = fakeLiveAgent({ id: sessionId, selection: { ...route, reasoningEffort: 'auto' } });
+  first.agents.list = () => [agent];
+  apply(first.ctx, {});
+  first.ctx.flush();
+
+  // The user picked the provider default while the bundle was unmounted.
+  agent.append({ ...route });
+
+  const second = reloadedHost();
+  apply(second.ctx, {});
+  second.ctx.emit('agent/created', { agent });
+
+  assert.deepEqual(agent.selection, route, 'the later pick is not overwritten');
+  assert.deepEqual(readMemory().sessions, {}, 'the stale entry is dropped');
+});
+
+test('an unwritable memory directory still retires Auto without throwing', () => {
+  const state = join(TEST_HOME, 'blocked-state');
+  writeFileSync(state, 'not a directory');
+  const previous = process.env.DSH_HOME;
+  process.env.DSH_HOME = state;
+  try {
+    const host = fakeHost({ adapter: fakeAdapter(['low', 'high', 'max']) });
+    const agent = fakeLiveAgent({
+      id: 'session-read-only',
+      selection: { provider: 'aigw-coding', model: 'deepseek-v4.1-flash-1017', reasoningEffort: 'auto' },
+    });
+    host.agents.list = () => [agent];
+    apply(host.ctx, {});
+    assert.doesNotThrow(() => host.ctx.flush());
+    assert.equal(agent.selection.reasoningEffort, undefined);
+  } finally {
+    process.env.DSH_HOME = previous;
+  }
 });
