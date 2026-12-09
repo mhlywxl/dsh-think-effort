@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.6 — 2026-12-09
+
+- **重新发布以对齐 tag 与 main。** 0.7.5 的 npm 包是在 CI 修正前从 `6796ffb` 发布的，随后 main 上的 `ad7bf20` 只删掉了一个未使用的内部方法，因此 `v0.7.5` tag 与 main 差一个提交。0.7.6 的包内容与当前 main 完全一致；运行时行为与 0.7.5 相同。
+- **CI 幂等修正**：release 工作流把 npm 的 `409 / previously staged version` 视为“已由更早的 run 发布”，轮询 registry 等版本可见后以成功结束（`published=false`），不再在发布后的短暂异步窗口里重跑/re-push 时变红，也不会重复创建 GitHub Release。
+- 版本升到 0.7.6。
+
+**English summary:** Republish so the release tag and `main` match. The 0.7.5 tarball was published from `6796ffb` before the CI fix was pushed; the only difference on `main` (`ad7bf20`) was the removal of one unused internal method. 0.7.6 is content-identical to the current `main` and behaviorally identical to 0.7.5. The release workflow now treats npm's `409 / previously staged version` as an idempotent outcome: it polls the registry until the version is visible and exits successfully without publishing or creating a second GitHub Release. Version 0.7.6.
+
 ## 0.7.5 — 2026-12-09
 
 - **升级插件不再丢掉 Auto。** 卸载/更新本插件时，旧实现会把每个 live 会话的 `auto` 档位改写成语义上的“提供方默认”，否则 DSH 会用不再存在的档位拒绝请求；代价是重启后所有人都得手动切回 Auto。现在在退休前先把会话的 `provider` / `model`、退休事件将占用的 `seq` 与时间写进 `$DSH_HOME/data/dsh-think-effort/auto-sessions.<profile>.json`，下一次挂载（HMR 或重启后恢复会话）会在该会话首个请求之前把 `auto` 放回去。
