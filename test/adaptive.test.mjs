@@ -36,7 +36,7 @@ test('tool names are classified by what they do, never by difficulty', () => {
 test('the policy does nothing while disabled or for an explicit selection', () => {
   const policy = createAdaptivePolicy();
   policy.observe('s1', assistant(5000));
-  assert.equal(policy.decide('s1', { requested: 'auto', config: normalizeConfig({}) }).level, undefined);
+  assert.equal(policy.decide('s1', { requested: 'auto', config: normalizeConfig({ adaptiveEnabled: false }) }).level, undefined);
   assert.equal(policy.decide('s1', { requested: 'high', config: config() }).level, undefined);
   assert.equal(policy.decide('s1', { requested: undefined, config: config() }).level, undefined);
 });

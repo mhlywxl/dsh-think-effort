@@ -2,7 +2,7 @@
 
 **中文（默认）** · [English](#english)
 
-给 DeepSeek Harness（DSH）加一套**声明式自动思考档位**：模型选择器里出现 `Auto`，普通步骤落到模型声明的默认档（DeepSeek 为 `high`），会话标题、上下文压缩、自动复审这类由 Harness 自己发起的廉价调用自动用 `low`。打开调试开关后，每次请求的档位决策会实时出现在会话界面的悬浮窗里，子代理的决策也在其中。另有可选的**并行工作策略**开关：打开后提示模型在合适时把任务拆给并行的 subagent / workflow，而不是全部串行。
+给 DeepSeek Harness（DSH）加一套**声明式自动思考档位**：模型选择器里出现 `Auto`，普通步骤落到模型声明的默认档（DeepSeek 为 `high`），会话标题、上下文压缩、自动复审这类由 Harness 自己发起的廉价调用自动用 `low`。调试开关默认开启，每次请求的档位决策会实时出现在会话界面的悬浮窗里，子代理的决策也在其中。另有**并行工作策略**开关（默认开启）：提示模型在合适时把任务拆给并行的 subagent / workflow，而不是全部串行。
 
 ## 快速开始
 
@@ -79,7 +79,7 @@ DSH Desktop → **插件市场**搜索 `dsh-think-effort` 安装；或 **插件 
 
 ### 实时调试悬浮窗
 
-设置页的「调试 → 在会话界面显示实时档位切换日志」打开后，会话右下角会出现一个可拖动的小窗口；收起成右下角的小胶囊后**同样可以拖动**：
+「调试 → 在会话界面显示实时档位切换日志」默认开启：会话右下角会出现一个可拖动的小窗口；收起成右下角的小胶囊后**同样可以拖动**：
 
 ![设置页里的调试开关](https://raw.githubusercontent.com/mhlywxl/dsh-think-effort/main/docs/debug-settings.png)
 
@@ -97,7 +97,7 @@ DSH Desktop → **插件市场**搜索 `dsh-think-effort` 安装；或 **插件 
 
 ### 自动难度（实验）
 
-默认**关闭**。打开后只对模型选择器里的 `Auto` 生效，不会覆盖你显式选的 `Low / High / Max`：
+默认**开启**。开启后只对模型选择器里的 `Auto` 生效，不会覆盖你显式选的 `Low / High / Max`：
 
 - **探索阶段降档**：先按默认档跑一轮；若这一轮思考很贵（`reasoningTokens ≥ 1500`，可调）且本轮还没开始写文件/执行命令，**后续请求降到 `Low`**；一旦出现写/执行就恢复默认档。状态按会话隔离，每轮重置。
   触发方式默认「自动」：供应商上报 reasoning tokens 时按阈值，**不上报时退回按轮次**（默认第一轮后触发）——很多 OpenAI 兼容网关不返回 reasoning tokens，这样才不会失效；也可以强制「按轮次」或「按思考 token」。
@@ -111,16 +111,16 @@ DSH Desktop → **插件市场**搜索 `dsh-think-effort` 安装；或 **插件 
 
 ![探索阶段降档的实时日志](https://raw.githubusercontent.com/mhlywxl/dsh-think-effort/main/docs/adaptive-overlay.png)
 
-> 这是从 Reasonix 的实验性 reasoning governor 移植过来的机制（其 v1.39.11 已退役 enforcement，只留 shadow 遥测），所以这里也默认关闭、标注实验：纯思考型任务在探索阶段降档可能降低质量。失败升档、按子代理深度/preset 的多层映射不在本版本范围。
+> 这是从 Reasonix 的实验性 reasoning governor 移植过来的机制（其 v1.39.11 已退役 enforcement，只留 shadow 遥测），所以这里默认开启但标注实验、可随时关闭：纯思考型任务在探索阶段降档可能降低质量。失败升档、按子代理深度/preset 的多层映射不在本版本范围。
 
 ### 并行工作（实验）
 
-默认**关闭**，与档位策略独立：打开后向每个会话的系统提示注入一段“先拆分、再并行”的规则。它只改变模型的行为，不增加工具权限，也不额外发请求；开关是 volatile 的，**下一次请求就生效，不需要重启**。
+默认**开启**，与档位策略独立：开启后向每个会话的系统提示注入一段“先拆分、再并行”的规则。它只改变模型的行为，不增加工具权限，也不额外发请求；开关是 volatile 的，**下一次请求就生效，不需要重启**。
 
 - **1–2 个独立单元**：提示模型在同一个 step 里发多个 `subagent` 调用（它们并发执行）；
 - **3 个以上**：提示模型用 `workflow` 的 `parallel()` / `pipeline()`，每个 child 写清目标、允许改的文件、验证命令，并返回 JSON；
 - **写范围**：共享文件（lockfile、snapshot、生成文件、迁移）只能一个写者；有依赖用顺序阶段；
-- **扇出上限**：写任务 `parallelWriteFanout`（默认 4），只读任务 `parallelReadFanout`（默认 8）；
+- **扇出上限**：写任务 `parallelWriteFanout`（默认 8），只读任务 `parallelReadFanout`（默认 8）；
 - **集成**：父代理等全部 child 结束，检查 diff/冲突，跑合并后的验证（优先 affected 测试）后才汇报；长全量测试用 `run_in_background`；
 - **明确不要**：用 subagent/workflow 跑测试；小任务、同文件耦合、共享状态无隔离时不要并行。
 
@@ -130,7 +130,7 @@ DSH Desktop → **插件市场**搜索 `dsh-think-effort` 安装；或 **插件 
 
 装上后不需要额外配置：`Auto` 与档位由插件自动声明。选中 `Auto` 即按默认档运行；选 `Low / High / Max` 即固定该档；不选（原生「提供方默认」）在普通步骤上与 `Auto` 等效。
 
-子代理默认**不干预**，保持 DSH 原生行为（继承父代理的模型与档位）。想让子代理固定用某一档，在设置页把「子代理 · 推理强度」改成 `Low / High / Max`，或选 `Auto` 跟随本插件的默认解析；廉价调用的降档仍然优先。
+子代理默认固定 `Low`（研究/审查这类有界调用通常不需要高推理）。想保持 DSH 原生行为，在设置页把「子代理 · 推理强度」改成「不干预」（继承父代理的模型与档位）；也可以选 `Auto` 跟随本插件的默认解析，或指定 `High / Max`。廉价调用的降档仍然优先。
 
 ## 为什么需要它
 
@@ -172,8 +172,8 @@ DSH Desktop → **插件市场**搜索 `dsh-think-effort` 安装；或 **插件 
     auxPurposes: [session-title, compaction, auto-review]
     auxLevel: low
     autoScope: all
-    subagentLevel: inherit
-    adaptiveEnabled: false
+    subagentLevel: low
+    adaptiveEnabled: true
     adaptiveExploration: true
     adaptiveExplorationLevel: low
     adaptiveTrigger: auto
@@ -181,10 +181,10 @@ DSH Desktop → **插件市场**搜索 `dsh-think-effort` 安装；或 **插件 
     adaptiveMinRounds: 1
     adaptivePlanMode: true
     adaptivePlanLevel: high
-    parallelEnabled: false
-    parallelWriteFanout: 4
+    parallelEnabled: true
+    parallelWriteFanout: 8
     parallelReadFanout: 8
-    debugOverlay: false
+    debugOverlay: true
     trace: false
 ```
 
@@ -202,11 +202,11 @@ DSH Desktop → **插件市场**搜索 `dsh-think-effort` 安装；或 **插件 
 | `auxPurposes` | `session-title, compaction, auto-review` | 视为廉价调用的 `purpose` |
 | `auxLevel` | `low` | 廉价调用用的档位 |
 | `autoScope` | `all` | `all` / `declared` / `off` |
-| `subagentLevel` | `inherit` | 子代理档位：`inherit` / `auto` / `low`…`max`；固定档会覆盖子代理自身或继承的选择 |
-| `parallelEnabled` | `false` | 注入并行工作策略（实验；只改模型行为） |
-| `parallelWriteFanout` | `4` | 策略里写任务的扇出上限（1–8） |
+| `subagentLevel` | `low` | 子代理档位：`low` / `auto` / 固定档；`inherit` 保持 DSH 原生继承，固定档覆盖子代理自身或继承的选择 |
+| `parallelEnabled` | `true` | 注入并行工作策略（实验；只改模型行为） |
+| `parallelWriteFanout` | `8` | 策略里写任务的扇出上限（1–8） |
 | `parallelReadFanout` | `8` | 策略里只读任务的扇出上限（1–12） |
-| `debugOverlay` | `false` | 在会话界面显示实时档位切换日志（只记录，不改请求） |
+| `debugOverlay` | `true` | 在会话界面显示实时档位切换日志（只记录，不改请求） |
 | `trace` | `false` | 把决策写到 stderr（排查用） |
 
 ## 工程结构
@@ -252,7 +252,7 @@ MIT。
 
 **中文简介**：给 DeepSeek Harness 加一套声明式自动思考档位——`Auto` 落到模型声明的默认档，廉价调用自动用低档。
 
-Declarative automatic thinking depth for DeepSeek Harness: the model selector gains `Auto`, normal steps use the model's declared default depth (`high` on DeepSeek), and cheap host-owned calls — session titles, compaction, auto-review — drop to `low`. Turn on the debug switch and every request's effort decision appears live in a floating window over the conversation, subagent decisions included.
+Declarative automatic thinking depth for DeepSeek Harness: the model selector gains `Auto`, normal steps use the model's declared default depth (`high` on DeepSeek), and cheap host-owned calls — session titles, compaction, auto-review — drop to `low`. With the debug log on (the default), every request's effort decision appears live in a floating window over the conversation, subagent decisions included.
 
 ### Quick start
 
@@ -321,7 +321,7 @@ Every field is `volatile`: **Save** applies immediately, without a restart and w
 
 ### Live debug window
 
-Turn on **Debug → Show the live effort-switch log in the conversation** and a movable window appears at the conversation's bottom-right corner; once collapsed to the little pill, it stays draggable too:
+**Debug → Show the live effort-switch log in the conversation** is on by default: a movable window appears at the conversation's bottom-right corner, and once collapsed to the little pill it stays draggable too:
 
 ![The debug switch in Settings](https://raw.githubusercontent.com/mhlywxl/dsh-think-effort/main/docs/debug-settings.png)
 
@@ -339,7 +339,7 @@ The window's position, the pill's position and the open state all persist in the
 
 ### Automatic difficulty (experimental)
 
-Off by default. When on it applies only to the selector's `Auto`; an explicit `Low / High / Max` is never overridden:
+On by default. When enabled it applies only to the selector's `Auto`; an explicit `Low / High / Max` is never overridden:
 
 - **Exploration downgrade**: the first round runs at the default depth; if that round thought expensively (`reasoningTokens ≥ 1500`, configurable) and the turn has not written or executed anything yet, **later requests drop to `Low`**. The first write or local execution restores the default. State is per Session and resets every turn. The trigger defaults to `auto`: the reasoning threshold when the provider reports reasoning tokens, otherwise assistant rounds (most OpenAI-compatible gateways report none); `rounds` and `reasoning` force one rule.
 - **Plan mode**: an explicit signal, so Auto maps to `High` (configurable) instead of being downgraded while planning.
@@ -352,16 +352,16 @@ Settings → Automatic thinking depth → **Automatic difficulty (experimental)*
 
 ![The exploration downgrade in the live log](https://raw.githubusercontent.com/mhlywxl/dsh-think-effort/main/docs/adaptive-overlay.png)
 
-> This ports Reasonix's experimental reasoning governor (v1.39.11 retired its enforcement path and kept only shadow telemetry), so it stays opt-in and marked experimental: downgrading pure-reasoning tasks during exploration can hurt quality. Failure escalation and depth/preset maps are out of scope for this release.
+> This ports Reasonix's experimental reasoning governor (v1.39.11 retired its enforcement path and kept only shadow telemetry), so it is marked experimental and can be switched off: downgrading pure-reasoning tasks during exploration can hurt quality. Failure escalation and depth/preset maps are out of scope for this release.
 
 ### Parallel work (experimental)
 
-Off by default and independent of the depth policy: when on, a short “split first, run independent units in parallel” rule is injected into every session's system prompt. It only changes model behavior; it grants no tool permissions and sends no extra requests. The switch is volatile, so the **next request** picks it up without a restart.
+On by default and independent of the depth policy: when on, a short “split first, run independent units in parallel” rule is injected into every session's system prompt. It only changes model behavior; it grants no tool permissions and sends no extra requests. The switch is volatile, so the **next request** picks it up without a restart.
 
 - **1–2 independent units**: the model is told to emit several `subagent` calls in the same step (they run concurrently);
 - **3+ units**: use `workflow` with `parallel()` / `pipeline()`; every child gets a goal, allowed files, a verification command, and returns JSON;
 - **Write scopes**: shared files (lockfiles, snapshots, generated files, migrations) have exactly one writer; dependent work uses ordered stages;
-- **Fan-out caps**: `parallelWriteFanout` (default 4) for writes, `parallelReadFanout` (default 8) for read-only work;
+- **Fan-out caps**: `parallelWriteFanout` (default 8) for writes, `parallelReadFanout` (default 8) for read-only work;
 - **Integration**: the parent waits for every child, reviews diffs/conflicts, runs the merged verification (affected tests first), and only then reports done; long full suites go to `run_in_background`;
 - **Explicitly not**: using subagent/workflow to run tests; small tasks, same-file coupling, or shared state without isolation.
 
@@ -371,12 +371,12 @@ Settings → Parallel work (experimental): master switch, write fan-out cap, rea
 
 - Declares `reasoningEfforts` for DeepSeek models that carry none (gateway aliases included), so the selector finally has levels.
 - `Auto` resolves to the declared default depth on every request; an explicit pick passes through untouched.
-- **Subagent effort**: `inherit` keeps DSH's native behavior; `auto` follows this plugin's default; a fixed depth overrides the child's own or inherited pick.
+- **Subagent effort**: pinned to `low` by default; `inherit` keeps DSH's native behavior, `auto` follows this plugin's default, and a fixed depth overrides the child's own or inherited pick.
 - Cheap host-owned calls (`session-title`, `compaction`, `auto-review`) drop to `low` only when the model declares it, regardless of the session's own choice.
 - Idempotent: a second boot writes nothing; unload restores the original adapter registrations and retires a durable `auto`.
-- **Live debug window**: an opt-in, bounded, in-memory journal served over a Host route and rendered as a movable log over the conversation, subagent decisions included.
-- **Automatic difficulty (experimental)**: an opt-in exploration downgrade and plan-mode elevation for `Auto`, with explicit selections, cheap calls, and fixed subagent depths always taking precedence.
-- **Parallel work (experimental)**: an independent opt-in system-prompt policy that tells the model when to split a task across parallel subagents/workflow, with write-scope, dependency, fan-out and integration rules.
+- **Live debug window**: a bounded, in-memory journal served over a Host route and rendered as a movable log over the conversation, subagent decisions included.
+- **Automatic difficulty (experimental)**: an exploration downgrade and plan-mode elevation for `Auto`, with explicit selections, cheap calls, and fixed subagent depths always taking precedence.
+- **Parallel work (experimental)**: an independent system-prompt policy that tells the model when to split a task across parallel subagents/workflow, with write-scope, dependency, fan-out and integration rules.
 
 ### Configuration
 

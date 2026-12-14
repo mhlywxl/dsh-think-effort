@@ -89,11 +89,12 @@ export const DEFAULT_CONFIG = {
   /**
    * Effort for subagent-owned calls: `inherit` leaves the child agent's own
    * selection alone; `auto` follows this plugin's default resolution; a level
-   * id forces that depth (clamped to the model's declared vocabulary).
+   * id forces that depth (clamped to the model's declared vocabulary). `low`
+   * by default: a subagent is usually a bounded research or review call.
    */
-  subagentLevel: 'inherit',
-  /** Opt-in automatic difficulty policy (off by default). */
-  adaptiveEnabled: false,
+  subagentLevel: 'low',
+  /** Automatic difficulty policy (on by default; explicit picks still win). */
+  adaptiveEnabled: true,
   /** Lower the depth while a turn is still exploring after an expensive round. */
   adaptiveExploration: true,
   /** Depth used during the exploration phase. */
@@ -108,14 +109,14 @@ export const DEFAULT_CONFIG = {
   adaptivePlanMode: true,
   /** Depth used while plan mode is active. */
   adaptivePlanLevel: 'high',
-  /** Inject the optional parallel-work policy into the system prompt. */
-  parallelEnabled: false,
+  /** Inject the parallel-work policy into the system prompt (on by default). */
+  parallelEnabled: true,
   /** Fan-out cap for write tasks named by the policy. */
-  parallelWriteFanout: 4,
+  parallelWriteFanout: 8,
   /** Fan-out cap for read-only tasks named by the policy. */
   parallelReadFanout: 8,
   /** Record every effort decision for the conversation's floating debug log. */
-  debugOverlay: false,
+  debugOverlay: true,
   /** Diagnostic stderr trace of each decision. */
   trace: false,
 };
@@ -471,7 +472,7 @@ function autoTarget(cfg, efforts, defaultEffort) {
  *    reaches the wire).
  * 4. No explicit selection on an ordinary call → `undefined`: the adapter's own
  *    default stands (with the declaration above, that is `high`).
- * 5. `auto` → the adaptive suggestion when the opt-in policy produced one,
+ * 5. `auto` → the adaptive suggestion when the adaptive policy produced one,
  *    otherwise the declared route default (DeepSeek: `high`), or the highest
  *    declared depth when the route names none.
  *

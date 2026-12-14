@@ -201,6 +201,12 @@ test('both locales carry the navigation and debug labels', async () => {
     assert.ok(zh?.dictionary[key], `zh dictionary needs ${key}`);
     assert.ok(en?.dictionary[key], `en dictionary needs ${key}`);
   }
+  // The collapsed pill is a log, not a debug toggle: the label is user-visible
+  // and drifted once already, so pin it in both dictionaries.
+  assert.equal(zh?.dictionary.debugPill, '档位日志');
+  assert.ok(String(zh?.dictionary.debugPillDrag).startsWith('档位日志'));
+  assert.equal(en?.dictionary.debugPill, 'Effort log');
+  assert.ok(String(en?.dictionary.debugPillDrag).startsWith('Effort log'));
 });
 
 

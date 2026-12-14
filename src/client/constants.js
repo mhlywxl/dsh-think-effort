@@ -8,7 +8,7 @@
     const SECTION_ID = 'think-effort';
     /** Right after the built-in Plugins section (order 15): the plugin's own options. */
     const SECTION_ORDER = 16;
-    /** Host route that serves the opt-in debug journal (see `src/host/debug.js`). */
+    /** Host route that serves the debug journal (see `src/host/debug.js`). */
     const DEBUG_PATH = '/think-effort/debug';
     const DEBUG_CLEAR_PATH = '/think-effort/debug/clear';
     /** The overlay's localStorage keys: a reopened page keeps the reader's window. */

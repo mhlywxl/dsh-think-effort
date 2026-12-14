@@ -4,7 +4,7 @@
  *
  * <h2>What this half does</h2>
  *
- * 1. **Declares the DeepSeek capability** (opt-in, idempotent). A gateway model
+ * 1. **Declares the DeepSeek capability** (on by default, idempotent). A gateway model
  *    such as `deepseek-v4.1-flash-1017` reaches DSH through a hand-declared
  *    `llm-pi-ai` route, so pi-ai's installed catalog has no reasoning metadata
  *    for it: no level control appears, and any level DSH tried to send would be

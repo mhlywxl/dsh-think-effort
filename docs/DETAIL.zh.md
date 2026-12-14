@@ -7,9 +7,9 @@
 1. **声明能力（默认开启）**：手工在 `llm-pi-ai` 里声明的 DeepSeek 网关模型通常没有推理元数据——选择器里没有任何档位，任何档位也会被拒绝。插件按 endpoint 与模型 ID 识别 DeepSeek 模型，把 `reasoningEfforts`（默认 `low / high / max`）与路由默认档（`high`）写进 `llm-pi-ai` 的设置面。已经有 `reasoningEfforts`（包括显式 `false`）的模型不会被改动。
 2. **提供 `Auto`**：在模型声明的档位之后追加一个 `Auto`。DSH 把这些档位定义为“由低到高”，会话标题的提供方会把 `efforts[0]` 当作最便宜的真实档位，因此 `Auto` 不能占用这个位置。
 3. **逐请求解析**：在适配器边界把 `auto` 换成声明默认档；`purpose` 属于廉价调用时换成 `low`（仅当模型声明了它，且**与会话选了什么都无关**——会话标题/压缩/自动复审本来就不继承会话档位，DSH 在 0.3.0 还会先把模型默认档物化进 options）；普通步骤上手选的档位一律原样透传，由 DSH 自己校验。
-4. **子代理档位**：可给子代理统一指定强度（`inherit` / `auto` / `low`…`max`）。`inherit` 保持 DSH 原生继承；固定档会覆盖子代理自身或从父代理继承的选择，廉价调用的降档仍然优先。
-5. **实时调试日志**：可选的悬浮窗，展示每次请求的档位决策（请求档位 → 实际档位），包括子代理会话；只记录，不改变任何请求。
-6. **自动难度（实验，默认关闭）**：只对 `Auto` 生效的探索阶段降档与计划模式映射；显式档位、廉价调用与固定子代理档位始终优先。
+4. **子代理档位**：默认给子代理固定 `low`；也可以改成 `inherit`（保持 DSH 原生继承）/ `auto` / 其他固定档。固定档会覆盖子代理自身或从父代理继承的选择，廉价调用的降档仍然优先。
+5. **实时调试日志**：默认开启的悬浮窗（可关闭），展示每次请求的档位决策（请求档位 → 实际档位），包括子代理会话；只记录，不改变任何请求。
+6. **自动难度（实验，默认开启）**：只对 `Auto` 生效的探索阶段降档与计划模式映射；显式档位、廉价调用与固定子代理档位始终优先。
 
 ## 使用
 
@@ -23,7 +23,7 @@
 
 ## 实时调试日志
 
-设置页「调试 → 在会话界面显示实时档位切换日志」打开后，会话右下角出现一个可拖动的悬浮窗（`shell.overlay` 槽位），实时显示：
+「调试 → 在会话界面显示实时档位切换日志」默认开启：会话右下角出现一个可拖动的悬浮窗（`shell.overlay` 槽位），实时显示：
 
 - 每次模型请求的时间、用途、请求档位与实际发送档位、模型；
 - 子代理会话的决策（带「子」标记）——子代理与主会话在同一个 Host 进程里，共用同一份日志；
@@ -37,7 +37,7 @@
 
 ## 自动难度（实验）
 
-默认关闭的 `adaptiveEnabled` 总开关。打开后只对模型选择器里的 `Auto` 生效：
+默认开启的 `adaptiveEnabled` 总开关。开启后只对模型选择器里的 `Auto` 生效：
 
 - **探索阶段降档**（移植自 Reasonix v1.38.1 的实验性 reasoning governor）：一轮开始时按默认档；触发条件成立且本轮还没出现写文件/本地执行（`write`、`edit`、`apply_patch`、`bash`、`terminal_send` 等）时，后续请求降到 `adaptiveExplorationLevel`（默认 `low`）；第一次写/执行即退出探索并恢复默认档。
   触发条件由 `adaptiveTrigger` 决定：`auto`（默认）在供应商上报 `reasoningTokens` 时用阈值 `adaptiveReasoningThreshold`（默认 1500），否则退回按轮次 `adaptiveMinRounds`（默认 1，即第一轮之后）；`rounds` / `reasoning` 可强制其中一种。多数 OpenAI 兼容网关不返回 reasoning tokens，因此默认需要轮次回退。
@@ -49,14 +49,14 @@
 
 ## 并行工作（实验）
 
-独立的 `parallelEnabled` 总开关，默认关闭。打开后由 Host 通过 `ctx.systemPrompt.section({ name: 'think-effort:parallel-work', order: 700, text })` 注入一段策略文本；`text` 是读取 volatile 配置的函数，关闭时返回空串，因此切换在**下一次请求装配**时生效，不重挂任何服务。
+独立的 `parallelEnabled` 总开关，默认开启。开启后由 Host 通过 `ctx.systemPrompt.section({ name: 'think-effort:parallel-work', order: 700, text })` 注入一段策略文本；`text` 是读取 volatile 配置的函数，关闭时返回空串，因此切换在**下一次请求装配**时生效，不重挂任何服务。
 
 策略只教模型“何时拆、怎么拆、何时不要拆”，执行仍然走 DSH 已有的 `subagent` / `workflow`：
 
 - 1–2 个独立单元 → 同一步多个 `subagent` 调用；
 - 3+ → `workflow` 的 `parallel()` / `pipeline()`；
 - 写路径不重叠；共享文件单写者；有依赖走顺序阶段；
-- 扇出上限 `parallelWriteFanout`（默认 4）/ `parallelReadFanout`（默认 8）；
+- 扇出上限 `parallelWriteFanout`（默认 8）/ `parallelReadFanout`（默认 8）；
 - 父代理集成、验证后才汇报；长全量测试用 `run_in_background`；
 - 不拿 subagent/workflow 跑测试。
 
@@ -89,19 +89,19 @@
 | `auxPurposes` | `session-title, compaction, auto-review` | 视为廉价调用的 `purpose` |
 | `auxLevel` | `low` | 廉价调用用的档位 |
 | `autoScope` | `all` | `all` / `declared` / `off` |
-| `subagentLevel` | `inherit` | 子代理档位：`inherit` / `auto` / 固定档；固定档覆盖子代理自身或继承的选择 |
-| `adaptiveEnabled` | `false` | 自动难度总开关（实验；只对 Auto 生效） |
+| `subagentLevel` | `low` | 子代理档位：`low` / `auto` / 固定档；`inherit` 保持 DSH 原生继承，固定档覆盖子代理自身或继承的选择 |
+| `adaptiveEnabled` | `true` | 自动难度总开关（实验；只对 Auto 生效） |
 | `adaptiveExploration` | `true` | 探索阶段降档 |
 | `adaptiveExplorationLevel` | `low` | 探索阶段档位 |
 | `adaptiveTrigger` | `auto` | `auto` / `rounds` / `reasoning` |
 | `adaptiveReasoningThreshold` | `1500` | reasoning 规则的触发阈值 |
 | `adaptiveMinRounds` | `1` | rounds 规则的触发轮次 |
-| `parallelEnabled` | `false` | 并行工作策略总开关（实验；只改模型行为） |
-| `parallelWriteFanout` | `4` | 写任务扇出上限（1–8） |
+| `parallelEnabled` | `true` | 并行工作策略总开关（实验；只改模型行为） |
+| `parallelWriteFanout` | `8` | 写任务扇出上限（1–8） |
 | `parallelReadFanout` | `8` | 只读任务扇出上限（1–12） |
 | `adaptivePlanMode` | `true` | 计划模式映射高档 |
 | `adaptivePlanLevel` | `high` | 计划模式档位 |
-| `debugOverlay` | `false` | 会话界面的实时档位切换日志（只记录，不改请求；Host 内存最多 300 条） |
+| `debugOverlay` | `true` | 会话界面的实时档位切换日志（只记录，不改请求；Host 内存最多 300 条） |
 | `trace` | `false` | 把决策写到 stderr（排查用） |
 
 ## 诊断工具

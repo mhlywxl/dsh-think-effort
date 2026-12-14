@@ -42,11 +42,12 @@
         # Which models offer Auto: all | declared | off.
         autoScope: all
         # Subagent calls: inherit | auto | low/high/max. Applies immediately.
-        subagentLevel: inherit
-        # Opt-in automatic difficulty (experimental; off by default). Only an
-        # Auto selection is considered; explicit levels and a fixed subagent
-        # level always win.
-        adaptiveEnabled: false
+        # `low` by default: a subagent is usually a bounded research call.
+        subagentLevel: low
+        # Automatic difficulty (experimental; on by default). Only an Auto
+        # selection is considered; explicit levels and a fixed subagent level
+        # always win.
+        adaptiveEnabled: true
         # Lower the depth after an expensive round while the turn still explores.
         adaptiveExploration: true
         adaptiveExplorationLevel: low
@@ -60,14 +61,14 @@
         # Plan mode is an explicit signal: map it to its own depth.
         adaptivePlanMode: true
         adaptivePlanLevel: high
-        # Optional parallel-work policy (experimental; off by default). When on,
-        # a short system-prompt section tells the model to split independent
-        # work across subagents/workflow instead of running everything serially.
-        parallelEnabled: false
+        # Parallel-work policy (experimental; on by default). When on, a short
+        # system-prompt section tells the model to split independent work across
+        # subagents/workflow instead of running everything serially.
+        parallelEnabled: true
         # Fan-out caps advertised by that policy (write 1-8, read-only 1-12).
-        parallelWriteFanout: 4
+        parallelWriteFanout: 8
         parallelReadFanout: 8
         # Record every effort decision for the conversation's floating debug
-        # log (Settings -> Automatic thinking depth -> Debug). Off by default;
-        # turning it on never changes a request.
-        debugOverlay: false
+        # log (Settings -> Automatic thinking depth -> Debug). Recording never
+        # changes a request.
+        debugOverlay: true

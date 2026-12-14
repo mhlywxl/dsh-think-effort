@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.1 — 2026-12-14
+
+- **调试胶囊改名「档位日志」。** 收起后的胶囊文字与悬停提示从「档位调试」改为「档位日志」（英文 `Effort log`），与窗口标题「思考档位 · 实时切换日志」一致；行为不变。
+- **默认值改为开箱即用的配置。** 子代理默认固定 `low`（原 `inherit`）；自动难度 `adaptiveEnabled`、并行工作 `parallelEnabled` 与调试日志 `debugOverlay` 默认开启；并行写任务扇出上限 `parallelWriteFanout` 从 4 提到 8。`cordis.patch.yml`、内置默认值（`DEFAULT_CONFIG` / `Config`）、设置页提示与文档的默认值表格同步更新；profile 里显式写下的 `think-effort` 行仍然覆盖这些默认值，升级不会改动已有配置。
+- 测试补上改名断言（中英 `debugPill` / `debugPillDrag`）与新的 `Config` 默认值断言，并按新默认调整既有用例（子代理固定档、关闭状态下的自动难度），离线 82 项全绿；`npm run build:check`、`npm pack --dry-run` 通过。实测：桌面应用热更后胶囊显示「档位日志」，拖动与点击行为不变。
+- 文档（README / DETAIL，中英）同步默认值与文案。版本升到 0.8.1。
+
+**English summary:** The collapsed debug pill is relabelled `Effort log` (from `Effort debug`), matching the window title. Shipped defaults become self-tuning: subagents are pinned to `low` (was `inherit`), automatic difficulty, the parallel-work policy and the debug log are on by default, and the parallel write fan-out cap rises from 4 to 8; an explicit `think-effort` row in a profile still overrides every one of them, so an upgrade never rewrites a user's configuration. The built-in `DEFAULT_CONFIG`, the bundle patch, the settings hints and the default tables in README/DETAIL were updated together, and the offline tests now pin the new labels (zh `档位日志`, en `Effort log`) and defaults (82 tests pass). Verified live in the desktop app: the pill shows `档位日志` after the client hot-swap, and its drag/click behavior is unchanged. Version 0.8.1.
+
 ## 0.8.0 — 2026-12-14
 
 - **适配 DSH 0.3.0-rc.1。** `engines.dsh` 从 `>=0.2.0-rc.1 <0.3.0-0` 收紧为 `^0.3.0-rc.1`：0.8.0 起只支持 0.3.x 线，0.2.x 不再加载。

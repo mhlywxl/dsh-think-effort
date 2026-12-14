@@ -7,9 +7,9 @@ Declarative thinking-depth control for DeepSeek (and other) reasoning models: th
 1. **Declares the capability (on by default).** A hand-declared DeepSeek gateway model under `llm-pi-ai` usually carries no reasoning metadata: the selector offers no depth, and any depth is refused. The plugin recognizes DeepSeek models by endpoint and model id and writes `reasoningEfforts` (default `low / high / max`) plus the route default depth (`high`) into the `llm-pi-ai` settings surface. A model that already declares `reasoningEfforts` — including an explicit `false` — is never touched.
 2. **Offers `Auto`.** One `Auto` entry is appended after the model's declared depths. DSH documents the list as ordered least to greatest, and the session-title providers read `efforts[0]` as the cheapest real level, so `Auto` must not take that position.
 3. **Resolves per request.** At the adapter boundary `auto` becomes the declared default; a request whose `purpose` is a cheap host-owned call becomes `low` when the model declares it — regardless of the session's own choice, because those bounded calls never inherit it, and 0.3.0 even materializes the model default into their options before the adapter runs; on ordinary steps a manually picked depth passes through untouched and is validated by DSH itself.
-4. **Subagent depth.** A subagent effort can be pinned (`inherit` / `auto` / `low`…`max`). `inherit` keeps DSH's native inheritance; a fixed depth overrides the child's own or inherited pick, while a cheap-call downgrade still wins.
-5. **Live debug log.** An optional floating window shows every request's effort decision (requested → sent), subagent sessions included. It records only; it never changes a request.
-6. **Automatic difficulty (experimental, off by default).** An exploration-phase downgrade and a plan-mode elevation that apply only to `Auto`; explicit depths, cheap calls, and fixed subagent depths always win.
+4. **Subagent depth.** A subagent effort is pinned to `low` by default; it can also be `inherit` (DSH's native inheritance), `auto`, or another fixed depth. A fixed depth overrides the child's own or inherited pick, while a cheap-call downgrade still wins.
+5. **Live debug log.** A floating window (on by default, can be turned off) shows every request's effort decision (requested → sent), subagent sessions included. It records only; it never changes a request.
+6. **Automatic difficulty (experimental, on by default).** An exploration-phase downgrade and a plan-mode elevation that apply only to `Auto`; explicit depths, cheap calls, and fixed subagent depths always win.
 
 ## Usage
 
@@ -23,7 +23,7 @@ Declarative thinking-depth control for DeepSeek (and other) reasoning models: th
 
 ## Live debug log
 
-Turn on **Debug → Show the live effort-switch log in the conversation** and a movable window (the `shell.overlay` seat) appears at the conversation's bottom-right corner, showing:
+**Debug → Show the live effort-switch log in the conversation** is on by default: a movable window (the `shell.overlay` seat) appears at the conversation's bottom-right corner, showing:
 
 - each model request's time, purpose, requested depth, the depth actually sent, and the model;
 - subagent sessions' decisions (with a `Sub` badge) — a subagent runs in the same Host process and therefore shares the one journal;
@@ -37,7 +37,7 @@ Because a record carries the Session title and identifiers, both routes declare 
 
 ## Automatic difficulty (experimental)
 
-The opt-in `adaptiveEnabled` switch. When on it applies only to the selector's `Auto`:
+The `adaptiveEnabled` switch, on by default. When enabled it applies only to the selector's `Auto`:
 
 - **Exploration downgrade** (ported from Reasonix v1.38.1's experimental reasoning governor): a turn starts at the default depth. Once the trigger holds and the turn has not written or executed anything yet (`write`, `edit`, `apply_patch`, `bash`, `terminal_send`, …), later requests drop to `adaptiveExplorationLevel` (default `low`). The first write or local execution ends the phase and restores the default.
   The trigger is `adaptiveTrigger`: `auto` (default) uses `adaptiveReasoningThreshold` (1500) when the provider reports `reasoningTokens`, and otherwise falls back to `adaptiveMinRounds` (1 assistant round); `rounds` and `reasoning` force one rule. Most OpenAI-compatible gateways report no reasoning tokens, which is why the round fallback exists.
@@ -49,14 +49,14 @@ The opt-in `adaptiveEnabled` switch. When on it applies only to the selector's `
 
 ## Parallel work (experimental)
 
-An independent `parallelEnabled` master switch, off by default. When on, the Host contributes `ctx.systemPrompt.section({ name: 'think-effort:parallel-work', order: 700, text })`. The text is a function over the volatile row config and returns an empty string while off, so a switch takes effect on the **next prompt assembly** without remounting a service.
+An independent `parallelEnabled` master switch, on by default. When enabled, the Host contributes `ctx.systemPrompt.section({ name: 'think-effort:parallel-work', order: 700, text })`. The text is a function over the volatile row config and returns an empty string while off, so a switch takes effect on the **next prompt assembly** without remounting a service.
 
 The policy only teaches the model *when* and *how* to split; execution still uses DSH's existing `subagent` / `workflow`:
 
 - 1–2 independent units → several `subagent` calls in one step;
 - 3+ → `workflow` with `parallel()` / `pipeline()`;
 - disjoint write paths; one writer per shared file; ordered stages for dependencies;
-- fan-out caps `parallelWriteFanout` (default 4) / `parallelReadFanout` (default 8);
+- fan-out caps `parallelWriteFanout` (default 8) / `parallelReadFanout` (default 8);
 - the parent integrates and verifies before reporting; long full suites use `run_in_background`;
 - never uses subagent/workflow to run tests.
 
@@ -89,19 +89,19 @@ The policy only teaches the model *when* and *how* to split; execution still use
 | `auxPurposes` | `session-title, compaction, auto-review` | Purposes treated as cheap |
 | `auxLevel` | `low` | Depth those calls request |
 | `autoScope` | `all` | `all` / `declared` / `off` |
-| `subagentLevel` | `inherit` | Subagent depth: `inherit` / `auto` / a fixed depth; a fixed depth overrides the child's own or inherited pick |
-| `adaptiveEnabled` | `false` | Automatic difficulty master switch (experimental; Auto only) |
+| `subagentLevel` | `low` | Subagent depth: `low` / `auto` / a fixed depth; `inherit` keeps DSH's native inheritance, a fixed depth overrides the child's own or inherited pick |
+| `adaptiveEnabled` | `true` | Automatic difficulty master switch (experimental; Auto only) |
 | `adaptiveExploration` | `true` | Downgrade during exploration |
 | `adaptiveExplorationLevel` | `low` | Depth used while exploring |
 | `adaptiveTrigger` | `auto` | `auto` / `rounds` / `reasoning` |
 | `adaptiveReasoningThreshold` | `1500` | Threshold for the reasoning rule |
 | `adaptiveMinRounds` | `1` | Round count for the rounds rule |
-| `parallelEnabled` | `false` | Parallel-work policy switch (experimental; model behavior only) |
-| `parallelWriteFanout` | `4` | Write-task fan-out cap (1–8) |
+| `parallelEnabled` | `true` | Parallel-work policy switch (experimental; model behavior only) |
+| `parallelWriteFanout` | `8` | Write-task fan-out cap (1–8) |
 | `parallelReadFanout` | `8` | Read-only fan-out cap (1–12) |
 | `adaptivePlanMode` | `true` | Map plan mode to a higher depth |
 | `adaptivePlanLevel` | `high` | Depth used in plan mode |
-| `debugOverlay` | `false` | Live effort-switch log over the conversation (records only, never rewrites; 300 records in Host memory) |
+| `debugOverlay` | `true` | Live effort-switch log over the conversation (records only, never rewrites; 300 records in Host memory) |
 | `trace` | `false` | Write decisions to stderr for diagnosis |
 
 ## Diagnostic tool

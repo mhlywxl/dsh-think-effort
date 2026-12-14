@@ -22,12 +22,12 @@
  * It never inspects prompt text, tool names for difficulty, or argument sizes.
  * It never overrides an explicit selector choice, a fixed `subagentLevel`, or a
  * cheap-call downgrade; those decisions happen in `src/host/policy.js` before this
- * policy is consulted. It is off by default and resets every turn.
+ * policy is consulted. It is on by default and resets every turn.
  *
  * The reference implementation is Reasonix v1.38.1 `internal/agent/governor.go`
  * (`govReasoningThreshold = 1500`, exploration cell, env-gated enforcement);
- * that experiment was retired in Reasonix v1.39.11, which is why this is an
- * opt-in experiment rather than default behavior.
+ * that experiment was retired in Reasonix v1.39.11; the switch stays marked
+ * experimental because downgrading pure-reasoning tasks can hurt quality.
  *
  * @module dsh-think-effort/adaptive
  */

@@ -43,7 +43,7 @@ export const Config = z.object({
   auxLevel: z.string().default(DEFAULT_CONFIG.auxLevel).volatile(),
   /** Subagent-owned calls: `inherit`, `auto`, or a fixed level. */
   subagentLevel: z.string().default(DEFAULT_CONFIG.subagentLevel).volatile(),
-  /** Opt-in automatic difficulty policy; off by default. */
+  /** Automatic difficulty policy; on by default, explicit picks still win. */
   adaptiveEnabled: z.boolean().default(DEFAULT_CONFIG.adaptiveEnabled).volatile(),
   /** Lower the depth while a turn is still exploring after an expensive round. */
   adaptiveExploration: z.boolean().default(DEFAULT_CONFIG.adaptiveExploration).volatile(),
@@ -59,7 +59,7 @@ export const Config = z.object({
   adaptivePlanMode: z.boolean().default(DEFAULT_CONFIG.adaptivePlanMode).volatile(),
   /** Depth used while plan mode is active. */
   adaptivePlanLevel: z.string().default(DEFAULT_CONFIG.adaptivePlanLevel).volatile(),
-  /** Inject an optional parallel-work policy into the system prompt. */
+  /** Inject the parallel-work policy into the system prompt. */
   parallelEnabled: z.boolean().default(DEFAULT_CONFIG.parallelEnabled).volatile(),
   /** Fan-out cap for write tasks named by that policy. */
   parallelWriteFanout: z.number().default(DEFAULT_CONFIG.parallelWriteFanout).volatile(),
@@ -67,8 +67,8 @@ export const Config = z.object({
   parallelReadFanout: z.number().default(DEFAULT_CONFIG.parallelReadFanout).volatile(),
   /**
    * Record every effort decision in a bounded in-memory journal and serve it to
-   * the conversation's floating debug log. Off by default; when off the journal
-   * stays empty and the routes answer `enabled: false`.
+   * the conversation's floating log. When off the journal stays empty and the
+   * routes answer `enabled: false`.
    */
   debugOverlay: z.boolean().default(DEFAULT_CONFIG.debugOverlay).volatile(),
   /** Diagnostic stderr trace of each decision. */

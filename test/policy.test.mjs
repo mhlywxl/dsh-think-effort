@@ -226,7 +226,7 @@ test('config normalization keeps arrays usable', () => {
 
 test('a subagent pin outranks the child selection but yields to cheap calls', () => {
   const vocab = effortsOf('auto', 'low', 'high', 'max');
-  const inherit = normalizeConfig({});
+  const inherit = normalizeConfig({ subagentLevel: 'inherit' });
   const pinnedLow = normalizeConfig({ subagentLevel: 'low' });
   const pinnedAuto = normalizeConfig({ subagentLevel: 'auto' });
   const pinnedMedium = normalizeConfig({ subagentLevel: 'medium' });

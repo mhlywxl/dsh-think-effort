@@ -310,8 +310,11 @@ test('the exported Config accepts the documented defaults and keeps fields live'
   const parsed = Config({});
   assert.equal(typeof parsed.enabled.get, 'function');
   assert.equal(parsed.enabled.get(), true);
-  assert.equal(parsed.subagentLevel.get(), 'inherit');
-  assert.equal(parsed.debugOverlay.get(), false);
+  assert.equal(parsed.subagentLevel.get(), 'low');
+  assert.equal(parsed.debugOverlay.get(), true);
+  assert.equal(parsed.adaptiveEnabled.get(), true);
+  assert.equal(parsed.parallelEnabled.get(), true);
+  assert.equal(parsed.parallelWriteFanout.get(), 8);
   assert.deepEqual(parsed.efforts.get(), ['low', 'high', 'max']);
   const custom = Config({ subagentLevel: 'high', efforts: ['low', 'high'], auxDowngrade: false, debugOverlay: true });
   assert.equal(custom.subagentLevel.get(), 'high');
@@ -367,7 +370,8 @@ test('the debug switch records each decision for the browser half', async () => 
   assert.equal(childAuto.subagent, true);
   assert.equal(childAuto.parentSession, 'root-1');
   assert.equal(childAuto.rootSessionId, 'root-1');
-  assert.equal(childAuto.applied, 'high');
+  // The default `subagentLevel: low` pins a subagent call over its Auto pick.
+  assert.equal(childAuto.applied, 'low');
 
   assert.equal(rootExplicit.purpose, 'agent');
   assert.equal(rootExplicit.requested, 'low');
