@@ -60,23 +60,8 @@ function fakeAdapter(efforts) {
   };
 }
 
-/**
- * The Host authentication seam the debug routes borrow: `requestRejection`
- * answers the refusal status (undefined admits) and records every request.
- */
-function fakeConnection(rejection) {
-  const seen = [];
-  return {
-    seen,
-    requestRejection(request) {
-      seen.push(request);
-      return rejection;
-    },
-  };
-}
-
 /** Minimal Cordis-context stand-in: only what `apply` touches. */
-function fakeHost({ section = PI_AI_SECTION, adapter, planMode, agentPresets, systemPrompt, connection = fakeConnection() }) {
+function fakeHost({ section = PI_AI_SECTION, adapter, planMode, agentPresets, systemPrompt }) {
   const updates = [];
   const listeners = new Map();
   const cleanups = [];
@@ -108,7 +93,6 @@ function fakeHost({ section = PI_AI_SECTION, adapter, planMode, agentPresets, sy
       if (name === 'planMode') return planMode;
       if (name === 'agentPresets') return agentPresets;
       if (name === 'systemPrompt') return systemPrompt;
-      if (name === 'connection') return connection;
       return undefined;
     },
     on(name, listener) {
@@ -184,10 +168,10 @@ test('apply declares DeepSeek capabilities once and adds Auto', async () => {
   assert.equal(profile.models[1].reasoningEfforts, undefined);
   assert.equal(profile.reasoning, 'high');
 
-  // The facade replaced the registry entry and advertised Auto first.
+  // The facade replaced the registry entry and advertised Auto after the real depths.
   const registered = host.adapters.get('aigw-coding').adapter;
   const info = await registered.resolveModel('aigw-coding', 'deepseek-v4.1-flash-1017');
-  assert.deepEqual(info.reasoning.efforts.map((effort) => effort.id), ['auto', 'low', 'high', 'max']);
+  assert.deepEqual(info.reasoning.efforts.map((effort) => effort.id), ['low', 'high', 'max', 'auto']);
 
   // A second adapters-updated pass does not write the section again.
   host.ctx.emit('llm/adapters-updated');
@@ -196,7 +180,7 @@ test('apply declares DeepSeek capabilities once and adds Auto', async () => {
   assert.equal(host.updates.length, 1);
 });
 
-test('the facade resolves Auto per request and leaves explicit levels alone', async () => {
+test('the facade resolves Auto per request and applies the aux level to cheap calls', async () => {
   const adapter = fakeAdapter(['low', 'high', 'max']);
   const host = fakeHost({ adapter });
   apply(host.ctx, {});
@@ -212,7 +196,9 @@ test('the facade resolves Auto per request and leaves explicit levels alone', as
   prepared.stream({ reasoningEffort: 'max', purpose: 'session-title' });
   prepared.stream({ purpose: 'agent' });
 
-  assert.deepEqual(adapter.received, ['high', 'low', 'low', 'max', 'max', undefined]);
+  // The aux rule wins over a depth the caller carried: DSH materializes the
+  // adapter default into compaction/auto-review requests before dispatch.
+  assert.deepEqual(adapter.received, ['high', 'low', 'low', 'max', 'low', undefined]);
 });
 
 test('the Auto mask survives a replayed call and keeps the durable selection', async () => {
@@ -538,31 +524,16 @@ test('the parallel-work section is skipped when the composition has no system pr
   // a system-prompt service still boots the rest of the plugin.
 });
 
-test('the debug routes are refused when the Host has no authentication service', async () => {
-  const host = fakeHost({ adapter: fakeAdapter(['low', 'high', 'max']), connection: null });
+test('the debug routes require Host admission and never serve an anonymous caller', async () => {
+  const host = fakeHost({ adapter: fakeAdapter(['low', 'high', 'max']) });
   apply(host.ctx, { debugOverlay: true });
   await tick();
   await tick();
-  const route = host.routes.get('/think-effort/debug');
-  assert.ok(route, 'the route still exists, so the refusal is observable');
-  const answer = callRoute(route);
-  assert.equal(answer.status, 401);
-  assert.equal(answer.body.error, 'unauthorized');
-});
-
-test('the debug routes delegate admission to the Host connection', async () => {
-  const connection = fakeConnection(undefined);
-  const host = fakeHost({ adapter: fakeAdapter(['low', 'high', 'max']), connection });
-  apply(host.ctx, { debugOverlay: true });
-  await tick();
-  await tick();
-  const route = host.routes.get('/think-effort/debug');
-  const answer = callRoute(route);
-  assert.equal(answer.status, 200);
-  assert.equal(connection.seen.length, 1, 'the Host connection judged the request');
-
-  connection.requestRejection = () => 401;
-  assert.equal(callRoute(route).status, 401);
+  const read = host.routes.get('/think-effort/debug');
+  const clear = host.routes.get('/think-effort/debug/clear');
+  assert.equal(read.auth, 'required', 'the WebServer owns the Host/Origin and cookie fence');
+  assert.equal(clear.auth, 'required');
+  assert.equal(callRoute(read).status, 200, 'an admitted request reads the journal');
 });
 
 /**

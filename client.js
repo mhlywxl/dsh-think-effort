@@ -51,6 +51,8 @@ window.__ModuleLoader__.load({
     /** The overlay's localStorage keys: a reopened page keeps the reader's window. */
     const DEBUG_OPEN_KEY = 'dte.debug.open';
     const DEBUG_POS_KEY = 'dte.debug.pos';
+    /** The collapsed pill keeps its own spot: dragging it never relocates the window. */
+    const DEBUG_PILL_POS_KEY = 'dte.debug.pill';
     const EFFORT_ORDER = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
     const KNOWN_PURPOSES = ['session-title', 'compaction', 'auto-review'];
 //#endregion src/client/constants.js
@@ -143,6 +145,8 @@ window.__ModuleLoader__.load({
       debugTraceRow: '同时把决策写到 Host 的 stderr',
       debugTraceHint: '给开发者排查用；普通使用不需要。',
       debugPill: '档位调试',
+      debugPillDrag: '档位调试（拖动可移动位置）',
+      debugCardDrag: '拖动标题栏可移动窗口',
       debugTitle: '思考档位 · 实时切换日志',
       debugLive: '记录中',
       debugPaused: '未开启',
@@ -267,6 +271,8 @@ window.__ModuleLoader__.load({
       debugTraceRow: 'Also write decisions to the Host\'s stderr',
       debugTraceHint: 'For developer diagnostics; not needed for normal use.',
       debugPill: 'Effort debug',
+      debugPillDrag: 'Effort debug (drag to move)',
+      debugCardDrag: 'Drag the title bar to move this window',
       debugTitle: 'Thinking depth · live switch log',
       debugLive: 'Recording',
       debugPaused: 'Off',
@@ -416,10 +422,12 @@ window.__ModuleLoader__.load({
         .dte-details > summary { cursor: pointer; padding: 11px 14px; font-weight: 600; }
         .dte-details[open] > summary { border-bottom: 1px solid var(--dsw-alias-border-l1); }
         .dte-details .dte-row:first-of-type { border-top: 0; }
-        .dte-dbg-pill { position: fixed; right: 18px; bottom: 92px; z-index: 70; display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 999px; background: var(--dsw-alias-bg-overlay); color: var(--dsw-alias-label-primary); font: inherit; font-size: 12px; cursor: pointer; box-shadow: 0 6px 18px rgba(0, 0, 0, .16); pointer-events: auto; }
+        .dte-dbg-pill { position: fixed; right: 18px; bottom: 92px; z-index: 70; display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 999px; background: var(--dsw-alias-bg-overlay); color: var(--dsw-alias-label-primary); font: inherit; font-size: 12px; cursor: grab; user-select: none; touch-action: none; box-shadow: 0 6px 18px rgba(0, 0, 0, .16); pointer-events: auto; }
+        .dte-dbg-pill:active { cursor: grabbing; }
         .dte-dbg-pill-count { min-width: 18px; padding: 0 5px; border-radius: 999px; background: color-mix(in srgb, var(--dsw-alias-brand-primary) 16%, transparent); color: var(--dsw-alias-brand-primary); font-variant-numeric: tabular-nums; }
         .dte-dbg-card { position: fixed; right: 18px; bottom: 92px; z-index: 71; display: flex; flex-direction: column; width: min(440px, calc(100vw - 32px)); max-height: min(52vh, 480px); border: 1px solid var(--dsw-alias-border-l1); border-radius: 12px; background: var(--dsw-alias-bg-overlay); color: var(--dsw-alias-label-primary); box-shadow: 0 16px 40px rgba(0, 0, 0, .22); pointer-events: auto; overflow: hidden; }
-        .dte-dbg-head { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-2); cursor: grab; user-select: none; }
+        .dte-dbg-head { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-2); cursor: grab; user-select: none; touch-action: none; }
+        .dte-dbg-head:active { cursor: grabbing; }
         .dte-dbg-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dsw-alias-state-idle-primary); flex: none; }
         .dte-dbg-dot-live { background: var(--dsw-alias-state-success-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-success-primary) 22%, transparent); }
         .dte-dbg-title { font-size: 12px; font-weight: 600; }
@@ -997,8 +1005,8 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function readDebugPos() {
-      const text = storageGet(DEBUG_POS_KEY);
+    function readDebugPos(key) {
+      const text = storageGet(key);
       if (typeof text !== 'string' || text === '') return null;
       try {
         const value = JSON.parse(text);
@@ -1007,6 +1015,109 @@ window.__ModuleLoader__.load({
         /* an unusable saved position falls back to the corner */
       }
       return null;
+    }
+
+    /**
+     * Keep a saved position reachable after the viewport shrinks or a position
+     * was recorded on a wider screen.
+     *
+     * `width` is the surface's own width and `visibleHeight` the part that must
+     * stay on screen (the pill's whole height, the card's grab strip). A zero
+     * viewport (a bare test realm) passes the position through unchanged.
+     */
+    function clampWindowPos(pos, width, visibleHeight) {
+      if (pos === null) return null;
+      const viewportWidth = window.innerWidth || 0;
+      const viewportHeight = window.innerHeight || 0;
+      if (viewportWidth <= 0 || viewportHeight <= 0) return pos;
+      return {
+        left: clampNumber(pos.left, 8, Math.max(8, viewportWidth - width - 8)),
+        top: clampNumber(pos.top, 8, Math.max(8, viewportHeight - visibleHeight)),
+      };
+    }
+
+    /** The window's own width: the CSS rule's cap, or the viewport minus margins. */
+    function debugCardWidth() {
+      const viewportWidth = window.innerWidth || 0;
+      return viewportWidth > 0 ? Math.min(440, viewportWidth - 32) : 0;
+    }
+
+    /** Inline placement for a floating surface; `null` keeps its corner default. */
+    function posStyle(pos) {
+      if (pos === null) return undefined;
+      return {
+        left: `${String(Math.round(pos.left))}px`,
+        top: `${String(Math.round(pos.top))}px`,
+        right: 'auto',
+        bottom: 'auto',
+      };
+    }
+
+    /**
+     * Conservative pill size used to re-clamp a saved spot before measuring it.
+     * The real element is measured while dragging; this only guards the first
+     * paint after a smaller viewport (or a position saved on a wider screen).
+     */
+    const DEBUG_PILL_MAX_WIDTH = 220;
+    const DEBUG_PILL_MAX_HEIGHT = 44;
+
+    /**
+     * Drag one fixed-position surface with the pointer.
+     *
+     * The same gesture serves both shapes of the debug window: the expanded
+     * card's header and the collapsed pill's own box. `slop` is the travel (in
+     * pixels) that still counts as a tap rather than a drag, so a plain press on
+     * the pill still opens the window while a press-and-move relocates it.
+     * `latest` stays `null` until the pointer actually travels, which lets both
+     * callers keep their stored position untouched on a tap.
+     *
+     * The position is clamped against the surface's own measured size, so the
+     * last drag of a wide screen can never strand the pill or the card off a
+     * smaller viewport.
+     */
+    function beginWindowDrag(event, options) {
+      if (event.button !== 0) return;
+      const surface = options.surface;
+      if (surface === null || surface === undefined || typeof surface.getBoundingClientRect !== 'function') return;
+      const rect = surface.getBoundingClientRect();
+      const offset = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+      const slop = typeof options.slop === 'number' ? options.slop : 0;
+      const visibleHeight = typeof options.visibleHeight === 'number' ? options.visibleHeight : rect.height;
+      let moved = slop <= 0;
+      let latest = null;
+      // Suspending text selection keeps a drag from painting the page blue; a
+      // realm without a document simply skips it.
+      const bodyStyle = typeof document !== 'undefined' ? document.body?.style : undefined;
+      const previousSelect = bodyStyle?.userSelect;
+      if (options.blockSelection === true && bodyStyle !== undefined) bodyStyle.userSelect = 'none';
+      const move = (moveEvent) => {
+        if (!moved) {
+          const dx = moveEvent.clientX - event.clientX;
+          const dy = moveEvent.clientY - event.clientY;
+          if (Math.abs(dx) <= slop && Math.abs(dy) <= slop) return;
+          moved = true;
+        }
+        latest = clampWindowPos({
+          left: moveEvent.clientX - offset.x,
+          top: moveEvent.clientY - offset.y,
+        }, rect.width, visibleHeight);
+        options.onMove(latest);
+      };
+      const finish = (cancelled) => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onCancel);
+        if (options.blockSelection === true && bodyStyle !== undefined) bodyStyle.userSelect = previousSelect ?? '';
+        if (cancelled) return;
+        if (moved && latest !== null) options.onDone(latest);
+        else options.onTap?.();
+      };
+      const onUp = () => finish(false);
+      const onCancel = () => finish(true);
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onCancel);
+      if (options.preventDefault !== false) event.preventDefault();
     }
 
     /**
@@ -1094,6 +1205,14 @@ window.__ModuleLoader__.load({
       }, [form]);
       return snapshot;
     }
+
+    /**
+     * Layout effect where the renderer has one, effect elsewhere.
+     *
+     * Re-clamping a saved spot must happen before paint: a position recorded on
+     * a wider screen would otherwise be visible for one frame, then jump.
+     */
+    const useBeforePaintEffect = React.useLayoutEffect ?? React.useEffect;
 
     /** One line describing the live rules, shown in the window footer. */
     function debugSummary(value, t) {
@@ -1189,13 +1308,50 @@ window.__ModuleLoader__.load({
       const [meta, setMeta] = React.useState({ enabled: false, latest: 0, error: null });
       const [filter, setFilter] = React.useState('current');
       const [flash, setFlash] = React.useState(null);
-      const [pos, setPos] = React.useState(() => readDebugPos());
+      const [pos, setPos] = React.useState(() => readDebugPos(DEBUG_POS_KEY));
+      // The collapsed pill is its own surface: it keeps a separate spot, so
+      // dragging it while collapsed never moves where the expanded window opens.
+      const [pillPos, setPillPos] = React.useState(() => readDebugPos(DEBUG_PILL_POS_KEY));
+      // Measured once the pill exists, so re-clamping a saved spot against the
+      // real box never nudges a placement that is still perfectly reachable.
+      const [pillSize, setPillSize] = React.useState({ width: DEBUG_PILL_MAX_WIDTH, height: DEBUG_PILL_MAX_HEIGHT });
       const nextSeq = React.useRef(0);
       const flashTimer = React.useRef(null);
+      const pillRef = React.useRef(null);
+      /** Set by a pill drag that actually moved, so its trailing click opens nothing. */
+      const pillMoved = React.useRef(false);
 
       React.useEffect(() => () => {
         if (flashTimer.current !== null) window.clearTimeout(flashTimer.current);
       }, []);
+
+      // A saved spot from a wider window must stay reachable after a resize; the
+      // pill is measured once it exists, the card is clamped by its CSS width.
+      useBeforePaintEffect(() => {
+        const measurePill = () => {
+          const rect = pillRef.current?.getBoundingClientRect?.();
+          if (typeof rect?.width !== 'number' || typeof rect?.height !== 'number' || rect.width <= 0 || rect.height <= 0) return;
+          setPillSize((previous) => (
+            previous.width === rect.width && previous.height === rect.height
+              ? previous
+              : { width: rect.width, height: rect.height }
+          ));
+        };
+        measurePill();
+        const onResize = () => {
+          measurePill();
+          setPillPos((previous) => {
+            if (previous === null) return previous;
+            const rect = pillRef.current?.getBoundingClientRect?.();
+            return clampWindowPos(previous,
+              typeof rect?.width === 'number' && rect.width > 0 ? rect.width : DEBUG_PILL_MAX_WIDTH,
+              typeof rect?.height === 'number' && rect.height > 0 ? rect.height : DEBUG_PILL_MAX_HEIGHT);
+          });
+          setPos((previous) => previous === null ? previous : clampWindowPos(previous, debugCardWidth(), 48));
+        };
+        window.addEventListener('resize', onResize);
+        return () => window.removeEventListener('resize', onResize);
+      }, [open]);
 
       React.useEffect(() => {
         if (!enabled) return undefined;
@@ -1289,36 +1445,48 @@ window.__ModuleLoader__.load({
         storageSet(DEBUG_OPEN_KEY, '0');
       };
 
-      const beginDrag = (event) => {
-        if (event.button !== 0) return;
+      /** The card's grab strip: a header press drags unless it lands on a button. */
+      const beginCardDrag = (event) => {
         const target = event.target;
         if (target !== null && typeof target?.closest === 'function' && target.closest('button') !== null) return;
-        const card = event.currentTarget?.parentElement;
-        if (card === null || card === undefined || typeof card.getBoundingClientRect !== 'function') return;
-        const rect = card.getBoundingClientRect();
-        const offset = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-        const move = (moveEvent) => {
-          const maxLeft = Math.max(0, (window.innerWidth || 0) - rect.width - 8);
-          const maxTop = Math.max(0, (window.innerHeight || 0) - 48);
-          setPos({
-            left: clampNumber(moveEvent.clientX - offset.x, 8, maxLeft),
-            top: clampNumber(moveEvent.clientY - offset.y, 8, maxTop),
-          });
-        };
-        const end = () => {
-          window.removeEventListener('pointermove', move);
-          window.removeEventListener('pointerup', end);
-          window.removeEventListener('pointercancel', end);
-          setPos((currentPos) => {
-            if (currentPos !== null) storageSet(DEBUG_POS_KEY, JSON.stringify(currentPos));
-            return currentPos;
-          });
-        };
-        window.addEventListener('pointermove', move);
-        window.addEventListener('pointerup', end);
-        window.addEventListener('pointercancel', end);
-        event.preventDefault();
+        beginWindowDrag(event, {
+          surface: event.currentTarget?.parentElement,
+          visibleHeight: 48,
+          onMove: setPos,
+          onDone: (next) => {
+            setPos(next);
+            storageSet(DEBUG_POS_KEY, JSON.stringify(next));
+          },
+        });
       };
+
+      /**
+       * The collapsed pill doubles as its own drag handle: movement past the
+       * slop threshold relocates it, and a plain tap still opens the window.
+       */
+      const beginPillDrag = (event) => {
+        pillMoved.current = false;
+        beginWindowDrag(event, {
+          // The ref is the measured surface; a first paint (or a realm that
+          // ignores refs) still drags from the pressed element itself.
+          surface: pillRef.current ?? event.currentTarget,
+          slop: 4,
+          blockSelection: true,
+          preventDefault: false,
+          onMove: setPillPos,
+          onDone: (next) => {
+            pillMoved.current = true;
+            setPillPos(next);
+            storageSet(DEBUG_PILL_POS_KEY, JSON.stringify(next));
+          },
+          onTap: () => {
+            setOpen(true);
+            storageSet(DEBUG_OPEN_KEY, '1');
+          },
+        });
+      };
+
+      const pillStyle = posStyle(clampWindowPos(pillPos, pillSize.width, pillSize.height));
 
       const filterChip = (id, label) => h('button', {
         type: 'button',
@@ -1331,9 +1499,19 @@ window.__ModuleLoader__.load({
         return h(React.Fragment, null, h('style', null, styleText()),
           h('button', {
             type: 'button',
+            ref: pillRef,
             className: 'dte-dbg-pill',
-            title: t('debugPill'),
-            onClick: () => {
+            style: pillStyle,
+            title: t('debugPillDrag'),
+            onPointerDown: beginPillDrag,
+            // A tap opens the window (the pointer gesture may also have opened
+            // it already); a drag's trailing click opens nothing, and a keyboard
+            // activation still works because it never runs the drag helper.
+            onClick: (event) => {
+              if (pillMoved.current) {
+                pillMoved.current = false;
+                if (event?.detail !== 0) return;
+              }
               setOpen(true);
               storageSet(DEBUG_OPEN_KEY, '1');
             },
@@ -1343,12 +1521,10 @@ window.__ModuleLoader__.load({
             entries.length > 0 ? h('span', { className: 'dte-dbg-pill-count' }, String(entries.length)) : null));
       }
 
-      const style = pos === null
-        ? undefined
-        : { left: `${String(pos.left)}px`, top: `${String(pos.top)}px`, right: 'auto', bottom: 'auto' };
+      const style = posStyle(clampWindowPos(pos, debugCardWidth(), 48));
       return h(React.Fragment, null, h('style', null, styleText()),
         h('div', { className: 'dte-dbg-card', style },
-        h('div', { className: 'dte-dbg-head', onPointerDown: beginDrag },
+        h('div', { className: 'dte-dbg-head', title: t('debugCardDrag'), onPointerDown: beginCardDrag },
           h('span', { className: 'dte-dbg-dot' + (meta.enabled ? ' dte-dbg-dot-live' : '') }),
           h('span', { className: 'dte-dbg-title' }, t('debugTitle')),
           h('span', { className: 'dte-dbg-count' }, t('debugCount', { n: String(visible.length) })),

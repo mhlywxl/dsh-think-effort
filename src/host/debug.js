@@ -22,11 +22,11 @@
  *   current bounds, so a client that fell behind can discard its view instead of
  *   showing a gap. `POST …/clear` empties the buffer (guarded by a header, so a
  *   cross-site form post cannot reach it).
- * - Records carry Session identity (id, parent, root, title), so the routes sit
- *   behind the Host's own browser authentication: `ctx.connection` decides every
- *   read and clear, exactly as it decides an `/api` request. A composition
- *   without that service has no authentication to borrow, so the routes refuse
- *   (401) instead of serving the journal.
+ * - Records carry Session identity (id, parent, root, title), so both routes
+ *   declare `auth: 'required'`. The WebServer applies the Host's own admission
+ *   (its Host/Origin fence and signed browser-session cookie) before the
+ *   handler runs, exactly as it decides an `/api` request; an anonymous or
+ *   cross-site request never reaches the journal.
  *
  * @module dsh-think-effort/debug
  */
@@ -50,39 +50,6 @@ function sendJson(response, status, body) {
   };
   if (typeof response.writeHead === 'function') response.writeHead(status, headers);
   response.end(text);
-}
-
-/**
- * Borrow the Host's browser authentication for one journal request.
- *
- * The custom route sits outside the `/api` bridge, so it has no authentication
- * of its own. `ctx.connection.requestRejection` is the Host seam for exactly
- * this: it applies the same Host/Origin fence and signed browser-session check
- * to another Web route, and answers 401 or 403 when the request may not
- * proceed. A composition without that service cannot authenticate the caller,
- * so the journal stays closed instead of falling back to the network fence.
- *
- * @param {() => object | undefined} hostAuth live lookup for `ctx.connection`.
- * @param {object} request Node request.
- * @returns {401 | 403 | undefined} the refusal status, or undefined when admitted.
- */
-function refusalOf(hostAuth, request) {
-  if (typeof hostAuth !== 'function') return 401;
-  let connection;
-  try {
-    connection = hostAuth();
-  } catch {
-    return 401;
-  }
-  if (connection === null || connection === undefined
-    || typeof connection.requestRejection !== 'function') return 401;
-  try {
-    const rejection = connection.requestRejection(request);
-    return rejection === 401 || rejection === 403 ? rejection : undefined;
-  } catch {
-    /* a failing authentication seam must not open the journal */
-    return 401;
-  }
 }
 
 /**
@@ -151,28 +118,27 @@ export function createDebugJournal({ limit = DEBUG_LIMIT, now = () => Date.now()
  * The plugin owns both routes through one Cordis effect, so disabling the bundle
  * removes the endpoints instead of leaving live handlers behind.
  *
+ * Both routes declare `auth: 'required'`. The WebServer's admission step owns
+ * the Host/Origin fence and the signed browser-session check, so the handler
+ * only ever sees an admitted request and needs no authentication code of its
+ * own; a route registered without that rule would expose Session titles.
+ *
  * @param {object} webCtx context providing `webServer`.
  * @param {object} options wiring.
  * @param {object} options.journal the journal to serve.
  * @param {() => boolean} options.enabled live debug switch.
- * @param {() => object | undefined} options.hostAuth live `ctx.connection` lookup;
- *   absent or unloadable means the routes refuse every request.
  * @returns {() => void} disposer removing both routes.
  */
-export function registerDebugRoutes(webCtx, { journal, enabled, hostAuth }) {
+export function registerDebugRoutes(webCtx, { journal, enabled }) {
   const disposers = [];
   try {
     disposers.push(webCtx.webServer.register({
       kind: 'exact',
       path: DEBUG_PATH,
+      auth: 'required',
       handler(request, response) {
         if (request.method !== 'GET' && request.method !== 'HEAD') {
           sendJson(response, 405, { ok: false, error: 'method' });
-          return;
-        }
-        const refusal = refusalOf(hostAuth, request);
-        if (refusal !== undefined) {
-          sendJson(response, refusal, { ok: false, error: refusal === 401 ? 'unauthorized' : 'forbidden' });
           return;
         }
         if (enabled() !== true) {
@@ -192,14 +158,10 @@ export function registerDebugRoutes(webCtx, { journal, enabled, hostAuth }) {
     disposers.push(webCtx.webServer.register({
       kind: 'exact',
       path: DEBUG_CLEAR_PATH,
+      auth: 'required',
       handler(request, response) {
         if (request.method !== 'POST') {
           sendJson(response, 405, { ok: false, error: 'method' });
-          return;
-        }
-        const refusal = refusalOf(hostAuth, request);
-        if (refusal !== undefined) {
-          sendJson(response, refusal, { ok: false, error: refusal === 401 ? 'unauthorized' : 'forbidden' });
           return;
         }
         if (request.headers?.[DEBUG_CLEAR_HEADER] !== '1') {

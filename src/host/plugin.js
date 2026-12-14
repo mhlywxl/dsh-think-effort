@@ -729,13 +729,13 @@ export function apply(ctx, rawConfig) {
   // ── debug routes ─────────────────────────────────────────────────────────
   // The conversation's floating debug log polls these. One effect owns both
   // route registrations, so unloading the bundle removes the endpoints.
-  // Records name Sessions, so the routes borrow the Host's browser
-  // authentication from `ctx.connection`; without that service they refuse.
+  // Records name Sessions, so both routes declare `auth: 'required'`: the
+  // WebServer admits the request with the Host's own fence and signed
+  // session cookie before the handler can read or clear the journal.
   ctx.inject?.(['webServer'], (scope) => {
     scope.effect(() => registerDebugRoutes(scope, {
       journal: debugJournal,
       enabled: () => config.debugOverlay === true,
-      hostAuth: () => scope.get('connection'),
     }), 'think-effort: debug routes');
   });
 

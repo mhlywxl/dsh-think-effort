@@ -133,10 +133,12 @@ test('modelOverrides entries are declared too, and keep the route default', () =
   assert.equal(profile.modelOverrides['deepseek-v4-pro'].contextWindow, 1000000);
 });
 
-test('Auto is added once and placed first, like the desktop switcher', () => {
+test('Auto is added once and kept after the real depths', () => {
   const info = { provider: 'p', id: 'm', name: 'M', reasoning: { efforts: effortsOf('low', 'high', 'max'), defaultEffort: 'high' } };
   const decorated = withAutoEffort(info, CONFIG, { declared: true });
-  assert.deepEqual(decorated.reasoning.efforts.map((effort) => effort.id), ['auto', 'low', 'high', 'max']);
+  // DSH documents efforts as ordered least to greatest, and the session-title
+  // providers select efforts[0]; Auto must not occupy that position.
+  assert.deepEqual(decorated.reasoning.efforts.map((effort) => effort.id), ['low', 'high', 'max', 'auto']);
   assert.equal(decorated.reasoning.defaultEffort, 'high');
   const again = withAutoEffort(decorated, CONFIG, { declared: true });
   assert.equal(again, decorated);
@@ -168,7 +170,9 @@ test('an ordinary unset or explicit selection is never rewritten', () => {
   const vocab = effortsOf('auto', 'low', 'high', 'max');
   assert.equal(resolveCallEffort({ requested: undefined, efforts: vocab, defaultEffort: 'high', purpose: 'agent' }, CONFIG), undefined);
   assert.equal(resolveCallEffort({ requested: undefined, efforts: vocab, defaultEffort: 'high' }, CONFIG), undefined);
-  assert.equal(resolveCallEffort({ requested: 'max', efforts: vocab, defaultEffort: 'high', purpose: 'session-title' }, CONFIG), undefined);
+  // A cheap call's caller may carry a depth (DSH materializes the adapter
+  // default, and a title provider selects the least level); the aux rule wins.
+  assert.equal(resolveCallEffort({ requested: 'max', efforts: vocab, defaultEffort: 'high', purpose: 'session-title' }, CONFIG), 'low');
   assert.equal(resolveCallEffort({ requested: 'high', efforts: vocab, defaultEffort: 'high' }, CONFIG), undefined);
 });
 

@@ -14,5 +14,7 @@
     /** The overlay's localStorage keys: a reopened page keeps the reader's window. */
     const DEBUG_OPEN_KEY = 'dte.debug.open';
     const DEBUG_POS_KEY = 'dte.debug.pos';
+    /** The collapsed pill keeps its own spot: dragging it never relocates the window. */
+    const DEBUG_PILL_POS_KEY = 'dte.debug.pill';
     const EFFORT_ORDER = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
     const KNOWN_PURPOSES = ['session-title', 'compaction', 'auto-review'];

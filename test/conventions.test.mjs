@@ -65,6 +65,7 @@ test('package manifest matches the bundle convention', () => {
   assert.equal(pkg.dsh.client.platform, 'web');
   assert.equal(pkg.dsh.client.immediately, true);
   assert.ok(Array.isArray(pkg.dsh.client.inject), 'dsh.client.inject must be an array');
+  assert.equal(pkg.engines.dsh, '^0.3.0-rc.1', 'the bundle declares the DSH line it was verified against');
   for (const dependency of [
     '@deepseek-ai/dsh-client-locale',
     '@deepseek-ai/dsh-client-ui-layout',

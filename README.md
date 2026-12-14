@@ -79,7 +79,7 @@ DSH Desktop → **插件市场**搜索 `dsh-think-effort` 安装；或 **插件 
 
 ### 实时调试悬浮窗
 
-设置页的「调试 → 在会话界面显示实时档位切换日志」打开后，会话右下角会出现一个可拖动的小窗口：
+设置页的「调试 → 在会话界面显示实时档位切换日志」打开后，会话右下角会出现一个可拖动的小窗口；收起成右下角的小胶囊后**同样可以拖动**：
 
 ![设置页里的调试开关](https://raw.githubusercontent.com/mhlywxl/dsh-think-effort/main/docs/debug-settings.png)
 
@@ -89,10 +89,11 @@ DSH Desktop → **插件市场**搜索 `dsh-think-effort` 安装；或 **插件 
 - **子代理单独标记**：子代理会话由同一个 Host 处理，因此它的决策也在同一个窗口里，带「子」标记；
 - **切换直观可见**：插件真正改写了档位（如 `auto → high`）的行高亮；同一会话同一用途的档位发生变化时，行尾出现 `⇄`；
 - **筛选与复制**：可在「当前会话 / 全部会话 / 仅切换」之间切换，一键复制为文本，方便贴到 issue；
+- **展开、收起都能拖动**：展开时拖标题栏移动窗口，收起后直接按住右下角的小胶囊拖动即可换位置；位移超过 4px 才算拖动，所以点一下仍然是展开。胶囊和窗口各自记位置，拖动胶囊不会影响展开时窗口出现的位置，两者刷新后都保持原样；
 - **只记录、不改变请求**：关掉开关后日志立即停止记录，窗口消失；记录只存在 Host 内存里（最多 300 条），不写会话日志、不落盘。
-- **走宿主认证**：这两条路由在 `/api` 桥之外，因此读取与清空都必须先通过 `ctx.connection.requestRejection`——与 `/api` 相同的 Host/Origin 校验和浏览器会话 Cookie。记录里含会话标题与 Session 标识，只发给已认证的页面；组合里没有认证服务时两条路由一律返回 401，不返回任何记录。
+- **走宿主认证**：两条路由注册时声明 `auth: 'required'`，由 WebServer 的准入在进入 handler 之前完成与 `/api` 相同的 Host/Origin 校验和签名浏览器会话 Cookie 检查。记录里含会话标题与 Session 标识，匿名请求拿到 401、跨站请求拿到 403，handler 永远不会看到未认证请求。
 
-窗口位置与展开状态记在浏览器本地，刷新页面后保持原样；「设置更新」「能力声明」也会作为事件出现在日志里，方便确认保存是否生效。
+窗口位置、胶囊位置与展开状态都记在浏览器本地，刷新页面后保持原样；位置会按当前视口自动收回屏幕内，换到更小的窗口也不会拖丢。「设置更新」「能力声明」也会作为事件出现在日志里，方便确认保存是否生效。
 
 ### 自动难度（实验）
 
@@ -146,7 +147,7 @@ DSH Desktop → **插件市场**搜索 `dsh-think-effort` 安装；或 **插件 
 | --- | --- |
 | 识别 | host 后缀（`deepseek.com`）或模型 ID 正则（`^deepseek`，可用 `declareModels` 扩展） |
 | 声明 | 向 `llm-pi-ai` 的 `providers.<route>.models[].reasoningEfforts` 写入 `{low, high, max}`，并在路由上写 `reasoning: high`；已有声明不覆盖；幂等 |
-| `Auto` | 包装适配器的 `resolveModel`，在 `reasoning.efforts` 最前面插入 `{id:'auto',name:'Auto'}`，模型选择器即可显示 |
+| `Auto` | 包装适配器的 `resolveModel`，在 `reasoning.efforts` 末尾追加 `{id:'auto',name:'Auto'}`，模型选择器即可显示 |
 | 解析 | 包装 `prepareCall().stream`：`auto` → 声明默认档；`purpose ∈ auxPurposes` → `auxLevel`（未声明则回落默认档，且与会话选择无关）；显式档位不动 |
 | 卸载 | 还原被替换的注册表条目，并把仍为 `auto` 的活动会话选择退回默认档 |
 
@@ -236,6 +237,7 @@ DSH Desktop → **插件市场**搜索 `dsh-think-effort` 安装；或 **插件 
 
 ## 兼容性
 
+- 适配 **DSH 0.3.0-rc.1 及之后的 0.3.x**（`engines.dsh: ^0.3.0-rc.1`）；0.8.0 起不再支持 0.2.x。0.3.0 的 WebServer 路由默认要求认证，调试路由因此改为声明 `auth: 'required'`，不再使用 0.2.x 的 `ctx.connection.requestRejection`（该接口已在 DSH 0.2.2-rc.2 移除）。
 - 只对 `llm-pi-ai` 路由声明能力；其他适配器（例如官方 DeepSeek 账户路由）本来就自带元数据，插件只补 `Auto`。
 - 声明写进 profile 的用户层配置（与设置页编辑同一层）。若该行被更高层配置压住，写入会被拒绝并记录警告，此时手动在「设置 → 模型」里填写 `reasoningEfforts`（`low/high/max`）与默认档 `high` 即可。
 - 不按工具名、参数大小或对话内容猜档位：这些信号不携带难度信息，一次猜低会被后续步骤继承。
@@ -319,7 +321,7 @@ Every field is `volatile`: **Save** applies immediately, without a restart and w
 
 ### Live debug window
 
-Turn on **Debug → Show the live effort-switch log in the conversation** and a movable window appears at the conversation's bottom-right corner:
+Turn on **Debug → Show the live effort-switch log in the conversation** and a movable window appears at the conversation's bottom-right corner; once collapsed to the little pill, it stays draggable too:
 
 ![The debug switch in Settings](https://raw.githubusercontent.com/mhlywxl/dsh-think-effort/main/docs/debug-settings.png)
 
@@ -329,10 +331,11 @@ Turn on **Debug → Show the live effort-switch log in the conversation** and a 
 - **Subagents are marked**: subagent sessions run in the same Host process, so their decisions land in the same window with a `Sub` badge;
 - **Switches stand out**: rows the plugin actually rewrote (for example `auto → high`) are highlighted, and a level change for the same session and purpose is marked `⇄`;
 - **Filter and copy**: switch between this session, all sessions, and switches only; copy the log as text for an issue report;
+- **Drag in both shapes**: drag the title bar while expanded, or drag the collapsed pill directly; travel past 4px counts as a drag, so a plain click still opens the window. The pill and the window remember separate spots, so moving the collapsed pill never changes where the expanded window opens, and both survive a refresh;
 - **Records only, never rewrites**: turning the switch off stops recording and hides the window; the journal lives in Host memory (300 records at most) and never touches the session log or disk.
-- **Behind Host authentication**: both routes sit outside the `/api` bridge, so every read and clear first passes `ctx.connection.requestRejection` — the same Host/Origin fence and signed browser-session cookie as `/api`. Records carry Session titles and ids, so only an authenticated page receives them; a composition without that service answers 401 instead of serving the journal.
+- **Behind Host authentication**: both routes are registered with `auth: 'required'`, so the WebServer's admission applies the same Host/Origin fence and signed browser-session cookie as `/api` before the handler runs. Records carry Session titles and ids: an anonymous request gets 401, a cross-site one 403, and the handler never sees either.
 
-The window's position and open state persist in the browser, so a page refresh keeps them. Settings updates and capability declarations also appear as events, which makes a save's effect easy to confirm.
+The window's position, the pill's position and the open state all persist in the browser, so a page refresh keeps them; both placements are pulled back inside the current viewport, so a spot from a wider screen never leaves the surface off screen. Settings updates and capability declarations also appear as events, which makes a save's effect easy to confirm.
 
 ### Automatic difficulty (experimental)
 
@@ -400,6 +403,7 @@ The package follows the DSH bundle convention: the Host entry (`index.js`) and t
 
 ### Compatibility
 
+- Targets **DSH 0.3.0-rc.1 and later 0.3.x** (`engines.dsh: ^0.3.0-rc.1`); 0.2.x is no longer supported as of 0.8.0. WebServer routes require authentication by default in 0.3.0, so the debug routes declare `auth: 'required'` instead of the 0.2.x `ctx.connection.requestRejection` seam, which DSH removed in 0.2.2-rc.2.
 - Capability declaration targets `llm-pi-ai` routes; other adapters already carry metadata and only gain `Auto`.
 - When a higher configuration layer overrides `llm-pi-ai`, the write is refused with a logged warning — fill `reasoningEfforts` (`low/high/max`) and default depth `high` by hand under Settings → Models.
 - It never guesses a depth from tool names, argument sizes or conversation text.

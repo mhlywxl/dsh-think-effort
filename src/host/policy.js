@@ -348,8 +348,15 @@ export function planCapabilitySection(section, rawCfg) {
 /**
  * Add the `auto` mask to one resolved model's reasoning metadata.
  *
- * A switcher lists `auto` first and the declared levels after it. The mask is a
- * UI value only: this plugin resolves it before the adapter sees it.
+ * The mask is appended AFTER the declared levels, never prepended: DSH
+ * documents `reasoning.efforts` as ordered least to greatest, and host-owned
+ * callers rely on it. The session-title providers, for example, select
+ * `efforts[0]` as the cheapest depth for a title request, so an `auto` in that
+ * position would make every title ask for the mask (which only this plugin can
+ * resolve) instead of the model's real cheapest level.
+ *
+ * The mask is a UI value only: this plugin resolves it before the adapter
+ * sees it.
  *
  * @param {unknown} info `LlmResolvedModelInfo`-shaped metadata.
  * @param {object} rawCfg plugin config.
@@ -369,7 +376,7 @@ export function withAutoEffort(info, rawCfg, scope = {}) {
     ...info,
     reasoning: {
       ...reasoning,
-      efforts: [{ id: AUTO_EFFORT, name: EFFORT_NAMES[AUTO_EFFORT] }, ...efforts],
+      efforts: [...efforts, { id: AUTO_EFFORT, name: EFFORT_NAMES[AUTO_EFFORT] }],
     },
   };
 }
@@ -497,8 +504,12 @@ export function resolveCallEffort({ requested, purpose, isSubagent, efforts, def
       ? clampEffort(adaptiveLevel, efforts)
       : autoTarget(cfg, efforts, defaultEffort);
   }
-  if (requested !== undefined && requested !== AUTO_EFFORT) return undefined;
+  // Cheap host-owned calls always win, even when DSH materialized the model's
+  // default into their options before the adapter sees them (0.3.0 resolves
+  // the adapter default during `prepareCall`). Their caller never carried a
+  // user pick, so an aux purpose is authoritative.
   if (aux !== undefined) return aux;
+  if (requested !== undefined && requested !== AUTO_EFFORT) return undefined;
   if (requested === undefined) return undefined;
   if (adaptiveLevel !== undefined) return clampEffort(adaptiveLevel, efforts);
   return autoTarget(cfg, efforts, defaultEffort);

@@ -31,26 +31,6 @@ function fakeWeb() {
   };
 }
 
-/**
- * A Host authentication stand-in: `ctx.connection.requestRejection` answers the
- * refusal status, and remembers every request it judged.
- */
-function fakeConnection(rejection) {
-  const seen = [];
-  return {
-    seen,
-    requestRejection(request) {
-      seen.push(request);
-      return rejection;
-    },
-  };
-}
-
-/** The live `ctx.connection` lookup the routes receive. */
-function hostAuth(connection) {
-  return () => connection;
-}
-
 /** Invoke one raw Node route handler and decode its JSON answer. */
 function call(route, { method = 'GET', url = DEBUG_PATH, headers = {} } = {}) {
   const chunks = [];
@@ -112,7 +92,6 @@ test('the read route answers enabled:false while the switch is off', () => {
   const dispose = registerDebugRoutes(web, {
     journal,
     enabled: () => false,
-    hostAuth: hostAuth(fakeConnection(undefined)),
   });
   const answer = call(web.routes.get(DEBUG_PATH));
   assert.equal(answer.status, 200);
@@ -129,8 +108,7 @@ test('the read route serves the journal delta while the switch is on', () => {
   const journal = createDebugJournal();
   journal.record('request', { applied: 'high', sessionId: 'root-1' });
   journal.record('request', { applied: 'low', subagent: true, parentSession: 'root-1' });
-  const connection = fakeConnection(undefined);
-  registerDebugRoutes(web, { journal, enabled: () => true, hostAuth: hostAuth(connection) });
+  registerDebugRoutes(web, { journal, enabled: () => true });
   const route = web.routes.get(DEBUG_PATH);
 
   const first = call(route, { url: `${DEBUG_PATH}?since=0` });
@@ -139,8 +117,7 @@ test('the read route serves the journal delta while the switch is on', () => {
   assert.equal(first.body.enabled, true);
   assert.equal(first.body.entries.length, 2);
   assert.equal(first.body.entries[1].subagent, true);
-  assert.equal(connection.seen.length, 1, 'the Host authentication seam judged the request');
-  assert.equal(connection.seen[0].headers.host, '127.0.0.1:55106');
+  assert.equal(route.auth, 'required', 'the WebServer owns the Host/Origin and cookie fence');
 
   const second = call(route, { url: `${DEBUG_PATH}?since=2` });
   assert.deepEqual(second.body.entries, []);
@@ -148,83 +125,35 @@ test('the read route serves the journal delta while the switch is on', () => {
 
   const wrongMethod = call(route, { method: 'POST' });
   assert.equal(wrongMethod.status, 405);
-  assert.equal(connection.seen.length, 2, 'an unsupported method is settled before authentication');
 });
 
 test('the clear route needs authentication, the header, and keeps the sequence monotone', () => {
   const web = fakeWeb();
   const journal = createDebugJournal();
   journal.record('request', { applied: 'high' });
-  const connection = fakeConnection(undefined);
-  registerDebugRoutes(web, { journal, enabled: () => true, hostAuth: hostAuth(connection) });
+  registerDebugRoutes(web, { journal, enabled: () => true });
   const clearRoute = web.routes.get(DEBUG_CLEAR_PATH);
 
+  assert.equal(clearRoute.auth, 'required', 'the WebServer owns the Host/Origin and cookie fence');
   assert.equal(call(clearRoute, { method: 'GET' }).status, 405);
   assert.equal(call(clearRoute, { method: 'POST' }).status, 403, 'a cross-site form post cannot clear the journal');
   const cleared = call(clearRoute, { method: 'POST', headers: { [DEBUG_CLEAR_HEADER]: '1' } });
   assert.equal(cleared.status, 200);
   assert.equal(cleared.body.latest, 1);
   assert.equal(journal.size, 0);
-  assert.equal(connection.seen.length, 2, 'both POSTs passed the Host authentication seam');
 });
 
-test('without the Host authentication service both routes refuse and expose nothing', () => {
-  for (const hostAuth of [
-    undefined,
-    () => undefined,
-    () => { throw new Error('connection unloaded'); },
-    () => ({ requestRejection: null }),
-  ]) {
-    const web = fakeWeb();
-    const journal = createDebugJournal();
-    journal.record('request', { applied: 'high', sessionId: 'root-1', title: 'private title' });
-    registerDebugRoutes(web, { journal, enabled: () => true, hostAuth });
-
-    const read = call(web.routes.get(DEBUG_PATH));
-    assert.equal(read.status, 401, 'a missing authentication seam must not serve the journal');
-    assert.equal(read.body.ok, false);
-    assert.equal(read.body.error, 'unauthorized');
-    assert.equal(read.body.entries, undefined, 'no record, title, or Session id is returned');
-
-    const clear = call(web.routes.get(DEBUG_CLEAR_PATH), {
-      method: 'POST',
-      headers: { [DEBUG_CLEAR_HEADER]: '1' },
-    });
-    assert.equal(clear.status, 401);
-    assert.equal(journal.size, 1, 'a refused clear leaves the journal intact');
-  }
-});
-
-test('the Host authentication decision is final for both routes', () => {
+test('both routes require Host admission before any journal access', () => {
   const web = fakeWeb();
-  const journal = createDebugJournal();
-  journal.record('request', { applied: 'high', sessionId: 'root-1', title: 'private title' });
-  const connection = fakeConnection(401);
-  registerDebugRoutes(web, { journal, enabled: () => true, hostAuth: hostAuth(connection) });
-
-  const read = call(web.routes.get(DEBUG_PATH));
-  assert.equal(read.status, 401);
-  assert.equal(read.body.entries, undefined);
-
-  connection.requestRejection = () => 403;
-  const clear = call(web.routes.get(DEBUG_CLEAR_PATH), {
-    method: 'POST',
-    headers: { [DEBUG_CLEAR_HEADER]: '1' },
-  });
-  assert.equal(clear.status, 403);
-  assert.equal(clear.body.error, 'forbidden');
-  assert.equal(journal.size, 1);
-
-  // A throwing seam fails closed, not open.
-  connection.requestRejection = () => { throw new Error('authentication unavailable'); };
-  assert.equal(call(web.routes.get(DEBUG_PATH)).status, 401);
+  registerDebugRoutes(web, { journal: createDebugJournal(), enabled: () => true });
+  assert.equal(web.routes.get(DEBUG_PATH).auth, 'required');
+  assert.equal(web.routes.get(DEBUG_CLEAR_PATH).auth, 'required');
 });
 
 test('a duplicate route registration is reported, not half-installed', () => {
   const web = fakeWeb();
-  const auth = hostAuth(fakeConnection(undefined));
-  registerDebugRoutes(web, { journal: createDebugJournal(), enabled: () => true, hostAuth: auth });
-  assert.throws(() => registerDebugRoutes(web, { journal: createDebugJournal(), enabled: () => true, hostAuth: auth }));
+  registerDebugRoutes(web, { journal: createDebugJournal(), enabled: () => true });
+  assert.throws(() => registerDebugRoutes(web, { journal: createDebugJournal(), enabled: () => true }));
   // The first registration still owns the path.
   assert.equal(call(web.routes.get(DEBUG_PATH)).status, 200);
 });
