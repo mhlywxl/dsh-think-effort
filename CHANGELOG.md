@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.2 — 2026-12-15
+
+- **放宽宿主版本约束。** `engines.dsh` 从 `^0.3.0-rc.1`（仅 0.3.x）改为 `>=0.3.0-rc.1`，保留 0.2.x 不支持的下界，但不再限制最高版本，后续 DSH 0.4.0 及更高版本也可安装加载。同步更新 README / DETAIL 中英文兼容性说明与契约测试；版本升到 0.8.2。
+
+**English summary:** Relax the host version constraint. `engines.dsh` changes from `^0.3.0-rc.1` (0.3.x only) to `>=0.3.0-rc.1`: the lower bound still excludes 0.2.x, but the upper bound is gone so later DSH releases, including 0.4.0 and beyond, can install and load the plugin. README/DETAIL (zh/en) compatibility notes and the convention test are updated. Version 0.8.2.
+
 ## 0.8.1 — 2026-12-14
 
 - **调试胶囊改名「档位日志」。** 收起后的胶囊文字与悬停提示从「档位调试」改为「档位日志」（英文 `Effort log`），与窗口标题「思考档位 · 实时切换日志」一致；行为不变。

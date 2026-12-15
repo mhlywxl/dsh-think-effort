@@ -33,7 +33,7 @@
 
 实现分两半：Host 半边在适配器边界把每条决策写入一个**内存环形缓冲**（最多 300 条，不写会话日志、不落盘），并通过两条 `webServer` 路由提供增量读取与清空；浏览器半边按开关状态轮询，只在打开时请求，窗口位置、胶囊位置与展开状态存在浏览器本地。关掉开关后路由返回 `enabled: false`，窗口消失、记录停止。
 
-由于记录里含会话标题与 Session 标识，两条路由注册时声明 `auth: 'required'`：WebServer 的准入在 handler 之前完成与 `/api` 相同的 Host/Origin 校验和签名会话 Cookie 检查，匿名请求返回 401、跨站请求返回 403，日志内容只发给已认证的页面。这一版同时把插件的版本要求提升到 DSH `^0.3.0-rc.1`（0.2.x 使用的 `ctx.connection.requestRejection` 已在 DSH 0.2.2-rc.2 移除）。
+由于记录里含会话标题与 Session 标识，两条路由注册时声明 `auth: 'required'`：WebServer 的准入在 handler 之前完成与 `/api` 相同的 Host/Origin 校验和签名会话 Cookie 检查，匿名请求返回 401、跨站请求返回 403，日志内容只发给已认证的页面。插件要求 DSH `>=0.3.0-rc.1`，不设最高版本（0.2.x 使用的 `ctx.connection.requestRejection` 已在 DSH 0.2.2-rc.2 移除）。
 
 ## 自动难度（实验）
 
