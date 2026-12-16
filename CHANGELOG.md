@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.3 — 2026-12-16
+
+- **降低宿主版本下限。** `engines.dsh` 从 `>=0.3.0-rc.1` 放宽到 `>=0.2.0-rc.1`（仍不设最高版本）：0.2.0-rc.1 及之后的 DSH 都能安装加载。同步更新 README / DETAIL 中英文兼容性说明与契约测试；版本升到 0.8.3。
+
+**English summary:** Lower the host version floor. `engines.dsh` relaxes from `>=0.3.0-rc.1` to `>=0.2.0-rc.1` while still having no upper bound, so DSH 0.2.0-rc.1 and later can install and load the plugin. README/DETAIL (zh/en) compatibility notes and the convention test are updated. Version 0.8.3.
+
 ## 0.8.2 — 2026-12-15
 
 - **放宽宿主版本约束。** `engines.dsh` 从 `^0.3.0-rc.1`（仅 0.3.x）改为 `>=0.3.0-rc.1`，保留 0.2.x 不支持的下界，但不再限制最高版本，后续 DSH 0.4.0 及更高版本也可安装加载。同步更新 README / DETAIL 中英文兼容性说明与契约测试；版本升到 0.8.2。

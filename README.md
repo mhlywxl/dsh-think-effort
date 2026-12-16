@@ -237,7 +237,7 @@ DSH Desktop → **插件市场**搜索 `dsh-think-effort` 安装；或 **插件 
 
 ## 兼容性
 
-- 适配 **DSH 0.3.0-rc.1 及之后版本**（`engines.dsh: >=0.3.0-rc.1`，不设最高版本）；0.8.0 起不再支持 0.2.x。0.3.0 的 WebServer 路由默认要求认证，调试路由因此改为声明 `auth: 'required'`，不再使用 0.2.x 的 `ctx.connection.requestRejection`（该接口已在 DSH 0.2.2-rc.2 移除）。
+- 从 **DSH 0.2.0-rc.1 起**支持之后版本（`engines.dsh: >=0.2.0-rc.1`，不设最高版本）；当前针对 0.3.0-rc.1 构建，0.3.0 的 WebServer 路由默认要求认证，调试路由因此改为声明 `auth: 'required'`，不再使用 0.2.x 的 `ctx.connection.requestRejection`（该接口已在 DSH 0.2.2-rc.2 移除）。
 - 只对 `llm-pi-ai` 路由声明能力；其他适配器（例如官方 DeepSeek 账户路由）本来就自带元数据，插件只补 `Auto`。
 - 声明写进 profile 的用户层配置（与设置页编辑同一层）。若该行被更高层配置压住，写入会被拒绝并记录警告，此时手动在「设置 → 模型」里填写 `reasoningEfforts`（`low/high/max`）与默认档 `high` 即可。
 - 不按工具名、参数大小或对话内容猜档位：这些信号不携带难度信息，一次猜低会被后续步骤继承。
@@ -403,7 +403,7 @@ The package follows the DSH bundle convention: the Host entry (`index.js`) and t
 
 ### Compatibility
 
-- Targets **DSH 0.3.0-rc.1 and later** (`engines.dsh: >=0.3.0-rc.1`, with no upper bound); 0.2.x is no longer supported as of 0.8.0. WebServer routes require authentication by default in 0.3.0, so the debug routes declare `auth: 'required'` instead of the 0.2.x `ctx.connection.requestRejection` seam, which DSH removed in 0.2.2-rc.2.
+- Supports **DSH 0.2.0-rc.1 and later** (`engines.dsh: >=0.2.0-rc.1`, with no upper bound); this build targets 0.3.0-rc.1. WebServer routes require authentication by default in 0.3.0, so the debug routes declare `auth: 'required'` instead of the 0.2.x `ctx.connection.requestRejection` seam, which DSH removed in 0.2.2-rc.2.
 - Capability declaration targets `llm-pi-ai` routes; other adapters already carry metadata and only gain `Auto`.
 - When a higher configuration layer overrides `llm-pi-ai`, the write is refused with a logged warning — fill `reasoningEfforts` (`low/high/max`) and default depth `high` by hand under Settings → Models.
 - It never guesses a depth from tool names, argument sizes or conversation text.

@@ -33,7 +33,7 @@ Declarative thinking-depth control for DeepSeek (and other) reasoning models: th
 
 Two halves: the Host half appends each decision, at the adapter boundary, to an **in-memory ring buffer** (300 records at most, never written to the session log or disk) and serves it through two `webServer` routes — a cursor-based read and a clear; the browser half polls only while the switch is on, and keeps the window's position, the pill's position and the open state in browser storage. With the switch off the routes answer `enabled: false`, the window disappears, and recording stops.
 
-Because a record carries the Session title and identifiers, both routes declare `auth: 'required'`: the WebServer's admission applies the same Host/Origin fence and signed session cookie as `/api` before the handler runs, so an anonymous request gets 401, a cross-site one 403, and the journal is served only to an authenticated page. The plugin requires DSH `>=0.3.0-rc.1` with no upper bound (the 0.2.x `ctx.connection.requestRejection` seam was removed in DSH 0.2.2-rc.2).
+Because a record carries the Session title and identifiers, both routes declare `auth: 'required'`: the WebServer's admission applies the same Host/Origin fence and signed session cookie as `/api` before the handler runs, so an anonymous request gets 401, a cross-site one 403, and the journal is served only to an authenticated page. The plugin supports DSH `>=0.2.0-rc.1` with no upper bound, targeting 0.3.0-rc.1 (the 0.2.x `ctx.connection.requestRejection` seam was removed in DSH 0.2.2-rc.2).
 
 ## Automatic difficulty (experimental)
 
